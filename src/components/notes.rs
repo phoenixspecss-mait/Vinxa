@@ -40,12 +40,13 @@ fn Timestamp(at_ms: u64, target: Target) -> impl IntoView {
 #[component]
 fn Decisions(meeting: MeetingSignal, target: Target) -> impl IntoView {
     let decisions = create_memo(move |_| meeting.with(|meeting| meeting.as_ref().map(|meeting| meeting.notes.decisions.clone()).unwrap_or_default()));
+    let items = move || decisions.get().into_iter().enumerate();
     view! {
         <Show when=move || decisions.with(Vec::is_empty)>
             <p class="empty">"No decisions were captured."</p>
         </Show>
         <ol class="notes-list decisions">
-            <For each=move || decisions.get().into_iter().enumerate().collect::<Vec<_>>()
+            <For each=items
                 key=|(index, item)| (*index, item.at_ms, item.text.clone())
                 children=move |(index, item)| view! {
                     <li>
