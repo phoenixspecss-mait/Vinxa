@@ -3,7 +3,6 @@ use crate::{
     app::{notify, reduced_motion, scroll_to},
     components::{chrome::Arrow, transcript::TranscriptList},
     models::{self, Meeting, COLORS},
-    robot::RobotStage,
 };
 use gloo_timers::future::TimeoutFuture;
 use leptos::*;
@@ -326,7 +325,6 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
             speakers
         }).unwrap_or_default())
     });
-    let visible_speakers = move || speaker_ids.get().into_iter().take(5);
     let transcript = Signal::derive(move || {
         let term = filter.get().trim().to_lowercase();
         let speaker = speaker_filter.get();
@@ -359,17 +357,12 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
     view! {
         <div class="notes-heading">
             <div class="speaker-avatars" aria-label="Meeting participants">
-                <For each=visible_speakers key=|index| *index children=move |index| view! {
+                <For each=move || speaker_ids.get() key=|index| *index children=move |index| view! {
                     <span class="avatar" style=move || format!("--speaker:{}", COLORS[index % COLORS.len()])
                         title=move || names.with(|names| models::speaker_name(names, index))>
                         {move || names.with(|names| models::speaker_name(names, index).chars().next().unwrap_or('?').to_uppercase().to_string())}
                     </span>
                 }/>
-                <Show when={move || speaker_ids.with(Vec::len) > 5}>
-                    <span class="avatar avatar-extra" aria-label=move || format!("{} more participants", speaker_ids.with(Vec::len).saturating_sub(5))>
-                        {move || format!("+{}", speaker_ids.with(Vec::len).saturating_sub(5))}
-                    </span>
-                </Show>
             </div>
             <div class="meeting-title">
                 {if read_only { view! { <h2>{title}</h2> }.into_view() } else {
@@ -405,6 +398,9 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
                     }))}
                 </div>
             </div>
+            <Show when=move || read_only>
+                <span class="status-chip">"READ-ONLY"</span>
+            </Show>
         </div>
 
         <div class="notes-grid">
@@ -433,7 +429,6 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
                     }}
                 </div>
             </article>
-            <RobotStage kind="notes" placement="notes-stage"/>
             <aside class="notes-detail paper" aria-label="Decisions and action items">
                 <div class="notes-detail-group">
                     <h3 class="eyebrow">"DECISIONS"</h3><Decisions meeting=meeting target=target/>

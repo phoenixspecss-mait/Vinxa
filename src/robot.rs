@@ -18,15 +18,6 @@ extern "C" {
     fn dispose();
 }
 
-#[component]
-pub fn RobotStage(kind: &'static str, placement: &'static str) -> impl IntoView {
-    view! {
-        <div class=format!("robot-stage {placement}") data-robot-stage=kind aria-hidden="true">
-            <div class="target-decoration"><i></i><i></i><b></b><b></b></div>
-        </div>
-    }
-}
-
 pub fn viewport_height() -> f64 {
     window().inner_height().ok().and_then(|height| height.as_f64()).unwrap_or(1.0).max(1.0)
 }
@@ -49,9 +40,6 @@ pub fn RobotCanvas(mode: Signal<&'static str>, #[prop(default = false)] close_up
                 let _ = document().document_element().map(|root| root.set_attribute("data-robot", "ready"));
             } else {
                 node.set_hidden(true);
-                if node.is_connected() {
-                    let _ = document().document_element().map(|root| root.set_attribute("data-robot", "unavailable"));
-                }
             }
         });
     });

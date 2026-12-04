@@ -1,4 +1,4 @@
-use crate::{app::Studio, components::{chrome::Arrow, transcript::TranscriptList}, models::{self, RecorderState, Source}, robot::{self, RobotStage}};
+use crate::{app::Studio, components::{chrome::Arrow, transcript::TranscriptList}, models::{self, RecorderState, Source}, robot};
 use gloo_timers::callback::Interval;
 use leptos::*;
 
@@ -173,28 +173,25 @@ pub fn RecorderSection() -> impl IntoView {
                 <h2 class="sr-only" id="recorder-heading">"Meeting recorder"</h2>
                 <Show when=move || !active() && !processing()>
                     <div class="recorder-idle rv" data-revealed="">
-                        <div class="recorder-setup">
-                            <SourcePicker studio=studio/>
-                            <div class="recorder-start">
-                                <h3><span class="headline-box clipped">"Your Gateway"</span><br/>"To Instant Notes"</h3>
-                                {move || match studio.state.get() {
-                                    RecorderState::Error(error) => view! { <p class="error-banner" role="alert">{error}</p> }.into_view(),
-                                    _ => ().into_view(),
-                                }}
-                                <div class="record-actions">
-                                    <RecordButton studio=studio/>
-                                    <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
-                                        <button type="button" class="text-button" on:click=move |_| studio.start(true)>
-                                            "Try a sample meeting" <Arrow/>
-                                        </button>
-                                    </Show>
-                                </div>
-                                {move || studio.backup.get().map(|url| view! {
-                                    <a class="text-button backup-link" href=url download="recap-recording.webm">"Download audio backup" <Arrow direction="down"/></a>
-                                })}
+                        <SourcePicker studio=studio/>
+                        <div class="recorder-start">
+                            <h3><span class="headline-box clipped">"Your Gateway"</span><br/>"To Instant Notes"</h3>
+                            {move || match studio.state.get() {
+                                RecorderState::Error(error) => view! { <p class="error-banner" role="alert">{error}</p> }.into_view(),
+                                _ => ().into_view(),
+                            }}
+                            <div class="record-actions">
+                                <RecordButton studio=studio/>
+                                <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
+                                    <button type="button" class="text-button" on:click=move |_| studio.start(true)>
+                                        "Try a sample meeting" <Arrow/>
+                                    </button>
+                                </Show>
                             </div>
+                            {move || studio.backup.get().map(|url| view! {
+                                <a class="text-button backup-link" href=url download="recap-recording.webm">"Download audio backup" <Arrow direction="down"/></a>
+                            })}
                         </div>
-                        <RobotStage kind="recorder" placement="setup-stage"/>
                     </div>
                 </Show>
                 <Show when=active>
@@ -206,7 +203,6 @@ pub fn RecorderSection() -> impl IntoView {
                             </div>
                             <TranscriptList rows=rows names=studio.speakers studio=studio target=target/>
                         </div>
-                        <RobotStage kind="recorder" placement="active-stage"/>
                         <aside class="record-console paper" aria-label="Recording controls">
                             <div class="card-heading">
                                 <span class="mono">{move || if live() { "RECORDING" } else { "PAUSED" }}</span><LagMeter studio=studio/>
@@ -230,13 +226,10 @@ pub fn RecorderSection() -> impl IntoView {
                 </Show>
                 <Show when=processing>
                     <div class="recorder-processing">
-                        <div>
-                            <ProcessingCard studio=studio/>
-                            <Show when=move || !studio.online.get()>
-                                <div class="connection-banner" role="status"><b>"Reconnecting…"</b><span>"Buffering locally"</span></div>
-                            </Show>
-                        </div>
-                        <RobotStage kind="recorder" placement="processing-stage"/>
+                        <ProcessingCard studio=studio/>
+                        <Show when=move || !studio.online.get()>
+                            <div class="connection-banner" role="status"><b>"Reconnecting…"</b><span>"Buffering locally"</span></div>
+                        </Show>
                     </div>
                 </Show>
                 <div class="section-foot" aria-hidden="true"><span></span></div>

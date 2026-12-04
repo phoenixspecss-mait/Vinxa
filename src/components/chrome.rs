@@ -95,11 +95,6 @@ pub fn Chrome(
                             <a class="outline-button nav-record" href="/#recorder" on:click=move |event| navigate(event, "recorder", home)>
                                 <span class="pair-dots" aria-hidden="true"></span>"START RECORDING"
                             </a>
-                            <button type="button" class="nav-menu" aria-label="Open menu" on:click=move |_| open("menu")>
-                                <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                                    <path d="M4 6h12M4 10h12M4 14h12" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
-                                </svg>
-                            </button>
                         </div>
                     }.into_view()
                 }}

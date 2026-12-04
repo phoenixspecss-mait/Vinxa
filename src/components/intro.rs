@@ -1,4 +1,4 @@
-use crate::{app::reduced_motion, components::chrome::{navigate, Arrow}, robot::RobotStage};
+use crate::{app::reduced_motion, components::chrome::{navigate, Arrow}};
 use gloo_timers::callback::Interval;
 use leptos::*;
 
@@ -43,31 +43,27 @@ pub fn IntroSection() -> impl IntoView {
 
     view! {
         <section id="intro" class="hero page-section" aria-labelledby="hero-heading">
+            <div class="target-decoration" aria-hidden="true"><i></i><i></i><b></b><b></b></div>
             <div class="intro-inner">
-                <div class="intro-layout">
-                    <div class="intro-content">
-                        <div class="prompt-area rv">
-                            <div class="prompt-label mono"><span class="tiny-cross" aria-hidden="true">"✳"</span>" ASK RECAP"</div>
-                            <div class="prompt-box">
-                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                                    <path d="M10 1.8v16.4M1.8 10h16.4M4.2 4.2l11.6 11.6m0-11.6L4.2 15.8" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
-                                </svg>
-                                <span class="prompt-text" aria-hidden="true">{move || text.get()}<i class="caret"></i></span>
-                                <span class="sr-only">{PROMPTS[0]}</span>
-                                <Arrow direction="right"/>
-                            </div>
-                        </div>
-                        <div class="intro-rule rv" aria-hidden="true"><i></i></div>
-                        <ul class="features mono rv">
-                            <li>"LIVE TRANSCRIPT"</li><li>"SPEAKER LABELS"</li><li>"DECISIONS & ACTIONS"</li><li>"SHAREABLE LINK"</li>
-                        </ul>
-                        <div class="hero-copy rv">
-                            <p class="eyebrow"><i class="signal-mark"></i>"STOP TALKING ABOUT THE MEETING AFTER THE MEETING"</p>
-                            <h1 id="hero-heading"><span class="headline-box clipped">"Notes"</span><br/><span class="headline-box">"Instantly"</span></h1>
-                            <p class="hero-tagline">"Open a link. Hit record. Share the notes."</p>
-                        </div>
+                <div class="prompt-area rv">
+                    <div class="prompt-label mono"><span class="tiny-cross" aria-hidden="true">"✳"</span>" ASK RECAP"</div>
+                    <div class="prompt-box">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M10 1.8v16.4M1.8 10h16.4M4.2 4.2l11.6 11.6m0-11.6L4.2 15.8" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+                        </svg>
+                        <span class="prompt-text" aria-hidden="true">{move || text.get()}<i class="caret"></i></span>
+                        <span class="sr-only">{PROMPTS[0]}</span>
+                        <Arrow direction="right"/>
                     </div>
-                    <RobotStage kind="intro" placement="hero-stage"/>
+                </div>
+                <div class="intro-rule rv" aria-hidden="true"><i></i></div>
+                <ul class="features mono rv">
+                    <li>"LIVE TRANSCRIPT"</li><li>"SPEAKER LABELS"</li><li>"DECISIONS & ACTIONS"</li><li>"SHAREABLE LINK"</li>
+                </ul>
+                <div class="hero-copy rv">
+                    <p class="eyebrow"><i class="signal-mark"></i>"STOP TALKING ABOUT THE MEETING AFTER THE MEETING"</p>
+                    <h1 id="hero-heading"><span class="headline-box clipped">"Notes"</span><br/><span class="headline-box">"Instantly"</span></h1>
+                    <p class="hero-tagline">"Open a link. Hit record. Share the notes."</p>
                 </div>
                 <div class="intro-bottom rv">
                     <a class="scroll-link mono" href="#recorder" on:click=move |event| navigate(event, "recorder", true)>
