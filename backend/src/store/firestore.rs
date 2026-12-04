@@ -68,8 +68,8 @@ impl Store for Firestore {
         let writer = self.db.create_simple_batch_writer().await?;
         let mut batch = writer.new_batch();
         for row in rows {
-            self.db.fluent().update().in_col("utterances").parent(&parent)
-                .document_id(&row.utt_id).object(row).add_to_batch(&mut batch)?;
+            self.db.fluent().update().in_col("utterances").document_id(&row.utt_id)
+                .parent(&parent).object(row).add_to_batch(&mut batch)?;
         }
         let response = batch.write().await?;
         ensure!(response.statuses.len() == rows.len() && response.statuses.iter().all(|status| status.code == 0),
@@ -78,8 +78,8 @@ impl Store for Firestore {
     }
 
     async fn highlight(&self, id: &str, item: &Highlight) -> Result<()> {
-        let _: Highlight = self.db.fluent().update().in_col("highlights")
-            .parent(self.db.parent_path("meetings", id)?).document_id(&item.id).object(item)
+        let _: Highlight = self.db.fluent().update().in_col("highlights").document_id(&item.id)
+            .parent(self.db.parent_path("meetings", id)?).object(item)
             .execute().await?;
         Ok(())
     }
