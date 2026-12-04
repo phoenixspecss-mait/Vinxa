@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "true",
+  "buildCommand": "bash vercel-build.sh",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/m/:id", "destination": "/index.html" },
+    { "source": "/s/:token", "destination": "/index.html" }
+  ]
+}

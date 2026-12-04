@@ -1,0 +1,38 @@
+[package]
+name = "recap"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+leptos = { version = "0.6.15", features = ["csr"] }
+leptos_router = { version = "0.6.15", features = ["csr"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "=0.3.107"
+gloo-net = { version = "0.7", features = ["http", "websocket", "json"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+console_error_panic_hook = "0.1"
+
+[dependencies.web-sys]
+version = "=0.3.107"
+features = [
+  "AnalyserNode", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioParam",
+  "AudioWorklet", "AudioWorkletNode", "BaseAudioContext", "Blob", "BlobEvent",
+  "BlobPropertyBag", "Clipboard", "Crypto", "DisplayMediaStreamConstraints", "Document", "DomRect", "Element", "Event",
+  "EventTarget", "GainNode", "Headers", "History", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlCollection",
+  "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "IntersectionObserver",
+  "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location",
+  "MediaDevices", "MediaQueryList", "MediaRecorder", "MediaRecorderOptions", "MediaStream",
+  "MediaStreamAudioDestinationNode", "MediaStreamAudioSourceNode", "MediaStreamConstraints",
+  "MediaStreamTrack", "MessageEvent", "MessagePort", "Navigator", "Node", "NodeList", "PointerEvent",
+  "RequestCredentials", "ScrollBehavior", "ScrollIntoViewOptions", "Storage", "TouchEvent",
+  "Url", "UrlSearchParams", "Window", "Worklet",
+]
+
+[profile.release]
+lto = true
+opt-level = "s"
