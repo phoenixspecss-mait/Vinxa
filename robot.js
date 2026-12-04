@@ -236,12 +236,42 @@ function resize(state) {
   const height = state.renderer.domElement.clientHeight || window.innerHeight;
   state.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   state.renderer.setSize(width, height, false);
-  state.camera.aspect = width / height;
-  state.camera.updateProjectionMatrix();
+  state.width = width;
+  state.height = height;
+}
+
+function visibleStage(width, height) {
+  let visible;
+  let largestArea = 0;
+  for (const stage of document.querySelectorAll("[data-robot-stage]")) {
+    const box = stage.getBoundingClientRect();
+    const left = Math.max(0, box.left);
+    const right = Math.min(width, box.right);
+    const top = Math.max(0, box.top);
+    const bottom = Math.min(height, box.bottom);
+    if (right <= left || bottom <= top) continue;
+    const area = (right - left) * (bottom - top);
+    if (area > largestArea) {
+      largestArea = area;
+      visible = { kind: stage.dataset.robotStage, box, left, right, top, bottom };
+    }
+  }
+  return visible;
 }
 
 function render(state, milliseconds) {
   if (active !== state) return;
+  state.frame = window.requestAnimationFrame(next => render(state, next));
+  const stage = visibleStage(state.width, state.height);
+  if (!stage) {
+    if (state.drewStage) {
+      state.renderer.setScissorTest(false);
+      state.renderer.clear();
+      state.drewStage = false;
+    }
+    return;
+  }
+
   const time = (milliseconds - state.origin) / 1000;
   const snap = state.reduced ? 1 : .08;
   state.scroll += (state.targetScroll - state.scroll) * snap;
@@ -249,11 +279,14 @@ function render(state, milliseconds) {
   state.py += (state.ty - state.py) * .06;
   const x = clamp(state.scroll, 0, 1);
   const ease = x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
-  const narrow = window.innerWidth <= 900;
-  const intro = lerp(narrow ? .15 : 1.62, 0, ease);
-  state.camera.position.set(-intro, lerp(1.10, 1.95, ease), lerp(11.6, 6.9, ease) * (narrow ? 1.25 : 1));
-  state.camera.lookAt(-intro, lerp(.55, 1.72, ease), 0);
-  state.body.rotation.y = lerp(-.42, -.2, ease);
+  const hero = stage.kind === "intro";
+  const aspect = stage.box.width / stage.box.height;
+  const distance = hero ? Math.max(11.3, 5.6 / aspect) : Math.max(5.25, 5.2 / aspect);
+  state.camera.aspect = aspect;
+  state.camera.updateProjectionMatrix();
+  state.camera.position.set(0, hero ? .86 : 1.89, distance);
+  state.camera.lookAt(0, hero ? .05 : 1.60, 0);
+  state.body.rotation.y = lerp(-.39, -.20, ease);
   state.figure.position.y = state.reduced ? 0 : Math.sin(time * 1.5) * .018;
   const motion = state.reduced ? 0 : 1;
   const listen = state.mode === "listening" ? -.085 : 0;
@@ -273,8 +306,14 @@ function render(state, milliseconds) {
     paintFace(state, time);
     state.faceAt = time;
   }
-  state.renderer.render(state.scene, state.camera);
-  state.frame = window.requestAnimationFrame(next => render(state, next));
+  const { renderer, height } = state;
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setViewport(stage.box.left, height - stage.box.bottom, stage.box.width, stage.box.height);
+  renderer.setScissor(stage.left, height - stage.bottom, stage.right - stage.left, stage.bottom - stage.top);
+  renderer.setScissorTest(true);
+  renderer.render(state.scene, state.camera);
+  state.drewStage = true;
 }
 
 export async function initRobot(canvas) {
@@ -294,6 +333,7 @@ export async function initRobot(canvas) {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
     if (!gl) return false;
     renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
+    renderer.autoClear = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -333,7 +373,7 @@ export async function initRobot(canvas) {
       renderer, scene, camera, environment, media, ...makeRobot(scene),
       mode: "idle", alpha: 1, level: 0, targetLevel: 0, faceAt: -1,
       scroll: 0, targetScroll: 0, px: 0, py: 0, tx: 0, ty: 0,
-      reduced: media.matches, origin: performance.now(), blinkAt: 3.2, frame: 0,
+      drewStage: false, reduced: media.matches, origin: performance.now(), blinkAt: 3.2, frame: 0,
     };
     state.onResize = () => resize(state);
     state.onMotion = () => { state.reduced = media.matches; };
