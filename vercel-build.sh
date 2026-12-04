@@ -18,7 +18,7 @@ esac
 
 build_tools="$(mktemp -d)"
 trap 'rm -rf "$build_tools"' EXIT
-trunk_archive="trunk-${trunk_arch}-unknown-linux-gnu.tar.gz"
+trunk_archive="trunk-${trunk_arch}-unknown-linux-musl.tar.gz"
 trunk_url="https://github.com/trunk-rs/trunk/releases/download/v0.21.14/${trunk_archive}"
 curl --fail --silent --show-error --location --retry 3 "$trunk_url" -o "${build_tools}/${trunk_archive}"
 curl --fail --silent --show-error --location --retry 3 "${trunk_url}.sha256" -o "${build_tools}/trunk.sha256"
