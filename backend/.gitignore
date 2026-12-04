@@ -1,0 +1,7 @@
+/target/
+/models/
+.env
+.env.*
+!.env.example
+/credentials/
+*service-account*.json

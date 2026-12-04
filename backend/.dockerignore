@@ -1,0 +1,9 @@
+*
+!Cargo.toml
+!Cargo.lock
+!scripts/
+!scripts/download_models.sh
+!src/
+!src/**
+!tools/
+!tools/latency_test.rs

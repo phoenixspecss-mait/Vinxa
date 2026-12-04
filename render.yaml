@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: vinxa-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: FRONTEND_ORIGIN
+        value: https://vinxa-two.vercel.app
+      - key: STORE
+        value: memory
+      - key: SARVAM_MODEL
+        value: saaras:v4
+      - key: SARVAM_WS_URL
+        value: wss://api.sarvam.ai/speech-to-text-realtime/ws
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: LLM_URL
+        value: https://api.sarvam.ai/v1/chat/completions
+      - key: LLM_MODEL
+        value: sarvam-105b
+      - key: LLM_API_KEY
+        sync: false
