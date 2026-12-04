@@ -115,7 +115,7 @@ impl SttRouter {
         let (mut session, first_fallback) = match connect(&provider, language, &ring).await {
             Ok(session) => (session, self.force_fallback && matches!(language, Lang::Hi | Lang::Auto)),
             Err(error) => {
-                tracing::warn!(provider = provider.name(), "Primary STT start failed");
+                tracing::warn!(provider = provider.name(), cause = %error, "Primary STT start failed");
                 provider = fallback.take().ok_or(error)?;
                 epoch += 1;
                 (connect(&provider, language, &ring).await?, true)

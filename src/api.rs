@@ -175,6 +175,15 @@ pub async fn ask(meeting: &Meeting, question: &str) -> Result<Answer, String> {
     check(request.send().await).await?.json().await.map_err(|_| "The answer could not be read.".into())
 }
 
+pub async fn retry_notes(id: &str) -> Result<Meeting, String> {
+    let request = credentials(Request::post(&endpoint(&format!("/api/meetings/{}/notes/retry", segment(id)))));
+    let response = request.send().await.map_err(|_| "The notes service could not be reached.".to_owned())?;
+    if response.status() == 502 {
+        return Err("Notes generation failed again. The transcript is still saved.".into());
+    }
+    check(Ok(response)).await?.json().await.map_err(|_| "The meeting could not be read.".into())
+}
+
 pub async fn copy(text: &str) -> Result<(), String> {
     wasm_bindgen_futures::JsFuture::from(leptos::window().navigator().clipboard().write_text(text))
         .await.map(|_| ()).map_err(|_| "Clipboard access is unavailable.".into())

@@ -34,7 +34,11 @@ pub enum ServerEvent {
         #[serde(default)]
         language: Option<String>,
     },
-    Error { message: String },
+    Error {
+        message: String,
+        #[serde(default)]
+        meeting_id: Option<String>,
+    },
 }
 
 #[derive(Clone)]

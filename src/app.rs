@@ -1,5 +1,5 @@
 use crate::api;
-use crate::audio::Capture;
+use crate::audio::{AudioBackup, Capture};
 use crate::components::{chrome::{Chrome, Rail, Toast}, intro::IntroSection, notes::NotesSection, recorder::RecorderSection};
 use crate::models::{self, Highlight, Meeting, Notes, RecorderState, Source, Utterance, SCRIPT};
 use crate::robot::{self, RobotCanvas};
@@ -29,7 +29,9 @@ pub struct Studio {
     pub step: RwSignal<usize>,
     pub meeting: RwSignal<Option<Meeting>>,
     pub analyser: RwSignal<Option<AnalyserNode>>,
-    pub backup: RwSignal<Option<String>>,
+    pub backup: RwSignal<Option<AudioBackup>>,
+    pub retry_meeting: RwSignal<Option<String>>,
+    pub retrying_notes: RwSignal<bool>,
     pub toast: RwSignal<String>,
     socket: StoredValue<Option<Socket>>,
     capture: StoredValue<Option<Capture>>,
@@ -59,6 +61,8 @@ impl Studio {
             meeting: create_rw_signal(None),
             analyser: create_rw_signal(None),
             backup: create_rw_signal(None),
+            retry_meeting: create_rw_signal(None),
+            retrying_notes: create_rw_signal(false),
             toast,
             socket: store_value(None),
             capture: store_value(None),
@@ -86,6 +90,8 @@ impl Studio {
         if !matches!(self.state.get_untracked(), RecorderState::Idle | RecorderState::Ready | RecorderState::Error(_)) {
             return;
         }
+        self.retry_meeting.set(None);
+        self.retrying_notes.set(false);
         self.demo.set(demo);
         self.finals.set(Vec::new());
         self.partials.set(HashMap::new());
@@ -259,13 +265,37 @@ impl Studio {
                     }
                 }
             }
-            ServerEvent::Error { message } => {
+            ServerEvent::Error { message, meeting_id } => {
+                if let Some(id) = meeting_id {
+                    self.retry_meeting.set(Some(id));
+                    self.socket.update_value(|socket| {
+                        if let Some(socket) = socket.take() {
+                            socket.close();
+                        }
+                    });
+                }
                 if state.is_recording() {
                     self.stop();
                 }
                 self.state.set(RecorderState::Error(message));
             }
         }
+    }
+
+    pub fn retry_notes(self) {
+        let Some(id) = self.retry_meeting.get_untracked() else { return };
+        if self.retrying_notes.get_untracked() { return; }
+        self.retrying_notes.set(true);
+        let session = self.session.get_value();
+        spawn_local(async move {
+            let result = api::retry_notes(&id).await;
+            if self.session.try_with_value(|active| active == &session) != Some(true) { return; }
+            self.retrying_notes.set(false);
+            match result {
+                Ok(meeting) => self.show_notes(meeting),
+                Err(error) => self.state.set(RecorderState::Error(error)),
+            }
+        });
     }
 
     pub fn pause(self) {
@@ -350,14 +380,14 @@ impl Studio {
         let original_socket = self.socket.get_value();
         spawn_local(async move {
             if let Some(capture) = capture {
-                if let Some(url) = capture.finish().await {
+                if let Some(backup) = capture.finish().await {
                     if let Some(previous) = self.backup.try_get_untracked() {
                         if let Some(previous) = previous {
-                            let _ = web_sys::Url::revoke_object_url(&previous);
+                            let _ = web_sys::Url::revoke_object_url(&previous.url);
                         }
-                        self.backup.set(Some(url));
+                        self.backup.set(Some(backup));
                     } else {
-                        let _ = web_sys::Url::revoke_object_url(&url);
+                        let _ = web_sys::Url::revoke_object_url(&backup.url);
                     }
                 }
                 if let Some(socket) = original_socket {
@@ -379,7 +409,7 @@ impl Studio {
                     self.finish_notes(models::demo_notes(), None, None, Some("en".into()));
                 }
             } else {
-                TimeoutFuture::new(45_000).await;
+                TimeoutFuture::new(85_000).await;
                 if active() {
                     self.state.set(RecorderState::Error("The notes service is taking longer than expected. Your audio backup is available below.".into()));
                 }
@@ -423,6 +453,11 @@ impl Studio {
             highlights,
             demo,
         };
+        self.show_notes(meeting);
+    }
+
+    fn show_notes(self, meeting: Meeting) {
+        self.retry_meeting.set(None);
         if let Err(error) = api::save(&meeting) {
             notify(self.toast, &error);
         }
@@ -567,8 +602,8 @@ fn Home() -> impl IntoView {
         studio.replay_timer.update_value(|timer| *timer = None);
         studio.socket.with_value(|socket| { if let Some(socket) = socket { socket.close(); } });
         studio.capture.update_value(|capture| *capture = None);
-        if let Some(url) = studio.backup.get_untracked() {
-            let _ = web_sys::Url::revoke_object_url(&url);
+        if let Some(backup) = studio.backup.get_untracked() {
+            let _ = web_sys::Url::revoke_object_url(&backup.url);
         }
     });
     install_reveals();

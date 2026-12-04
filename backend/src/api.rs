@@ -95,7 +95,10 @@ pub async fn retry(State(app): State<App>, Path(id): Path<String>) -> std::resul
     if entry.meeting.status == Status::Live { return Err(ApiError(StatusCode::CONFLICT, "Stop the recording first")); }
     if entry.meeting.status != Status::Ready {
         let notes = app.notes.notes(&entry.meeting, &entry.utterances).await
-            .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "Notes generation failed; the transcript is still saved"))?;
+            .map_err(|cause| {
+                tracing::warn!(%cause, "Notes retry failed");
+                ApiError(StatusCode::BAD_GATEWAY, "Notes generation failed; the transcript is still saved")
+            })?;
         entry.meeting.notes = Some(notes);
         entry.meeting.status = Status::Ready;
         data(app.store.update(&entry.meeting).await)?;

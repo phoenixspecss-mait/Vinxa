@@ -181,6 +181,12 @@ pub fn RecorderSection() -> impl IntoView {
                                 _ => ().into_view(),
                             }}
                             <div class="record-actions">
+                                <Show when=move || studio.retry_meeting.with(Option::is_some)>
+                                    <button type="button" class="secondary-button mono"
+                                        disabled=move || studio.retrying_notes.get() on:click=move |_| studio.retry_notes()>
+                                        {move || if studio.retrying_notes.get() { "RETRYING…" } else { "RETRY NOTES" }}
+                                    </button>
+                                </Show>
                                 <RecordButton studio=studio/>
                                 <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
                                     <button type="button" class="text-button" on:click=move |_| studio.start(true)>
@@ -188,8 +194,8 @@ pub fn RecorderSection() -> impl IntoView {
                                     </button>
                                 </Show>
                             </div>
-                            {move || studio.backup.get().map(|url| view! {
-                                <a class="text-button backup-link" href=url download="recap-recording.webm">"Download audio backup" <Arrow direction="down"/></a>
+                            {move || studio.backup.get().map(|backup| view! {
+                                <a class="text-button backup-link" href=backup.url download=backup.filename>"Download audio backup" <Arrow direction="down"/></a>
                             })}
                         </div>
                     </div>

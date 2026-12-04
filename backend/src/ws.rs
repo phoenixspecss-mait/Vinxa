@@ -399,6 +399,10 @@ impl Room {
                                     error("notes_failed", "Could not generate notes. Your transcript is still available.")
                                 }
                             };
+                            let mut payload = payload;
+                            if payload["code"] == "notes_failed" {
+                                payload["meeting_id"] = json!(self.meeting.id);
+                            }
                             self.final_payload = Some(payload.clone());
                             handle.done.store(true, Ordering::Release);
                             self.send(payload);

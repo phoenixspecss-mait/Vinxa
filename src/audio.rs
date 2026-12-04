@@ -24,6 +24,12 @@ impl Drop for Streams {
     }
 }
 
+#[derive(Clone)]
+pub struct AudioBackup {
+    pub url: String,
+    pub filename: &'static str,
+}
+
 struct Context(AudioContext);
 
 impl Drop for Context {
@@ -59,6 +65,10 @@ fn message(error: JsValue, source: Source) -> String {
     }
 }
 
+fn is_function(object: &JsValue, name: &str) -> bool {
+    Reflect::get(object, &JsValue::from_str(name)).is_ok_and(|value| value.is_function())
+}
+
 async fn microphone(devices: &web_sys::MediaDevices) -> Result<MediaStream, JsValue> {
     let constraints = MediaStreamConstraints::new();
     constraints.set_audio(&JsValue::TRUE);
@@ -87,20 +97,30 @@ impl Capture {
         pcm: impl FnMut(Vec<u8>) + 'static,
         ended: impl FnMut(Event) + 'static,
     ) -> Result<Self, String> {
-        let user_agent = leptos::window().navigator().user_agent().unwrap_or_default();
-        if (!user_agent.contains("Chrome/") && !user_agent.contains("Edg/")) || user_agent.contains("Mobile") {
-            return Err("Recording is available in desktop Chrome and Edge. You can still try the demo here.".into());
+        let devices = leptos::window().navigator().media_devices()
+            .map_err(|_| "Audio capture is unavailable here. Open the live site in a browser that supports recording.".to_owned())?;
+        let method = if source == Source::Tab { "getDisplayMedia" } else { "getUserMedia" };
+        if !is_function(devices.as_ref(), method) {
+            return Err(if source == Source::Tab {
+                "This browser cannot share tab audio. Use desktop Chrome or Edge, or choose Microphone."
+            } else {
+                "This browser cannot access a microphone on this page."
+            }.into());
         }
-        Self::open(source, mix_microphone, pcm, ended).await.map_err(|error| message(error, source))
+        let window = leptos::window();
+        if ["AudioContext", "AudioWorkletNode", "MediaRecorder"].iter().any(|name| !is_function(window.as_ref(), name)) {
+            return Err("Audio recording is unavailable in this browser. Try an updated browser or the sample meeting.".into());
+        }
+        Self::open(devices, source, mix_microphone, pcm, ended).await.map_err(|error| message(error, source))
     }
 
     async fn open(
+        devices: web_sys::MediaDevices,
         source: Source,
         mix_microphone: bool,
         mut pcm: impl FnMut(Vec<u8>) + 'static,
         ended: impl FnMut(Event) + 'static,
     ) -> Result<Self, JsValue> {
-        let devices = leptos::window().navigator().media_devices()?;
         let context = Context(AudioContext::new()?);
         let resume = context.0.resume()?;
         let primary = match source {
@@ -195,7 +215,7 @@ impl Capture {
         }
     }
 
-    pub async fn finish(self) -> Option<String> {
+    pub async fn finish(self) -> Option<AudioBackup> {
         if let Ok(port) = self.worklet.port() {
             let (sender, done) = oneshot::channel();
             *self.flushed.borrow_mut() = Some(sender);
@@ -228,10 +248,18 @@ impl Capture {
         if parts.length() == 0 {
             return None;
         }
+        let mime_type = self.recorder.mime_type();
+        let filename = match mime_type.split(';').next().unwrap_or_default() {
+            "audio/mp4" | "video/mp4" => "recap-recording.m4a",
+            "audio/ogg" | "video/ogg" => "recap-recording.ogg",
+            "audio/webm" | "video/webm" => "recap-recording.webm",
+            _ => "recap-recording",
+        };
         let options = BlobPropertyBag::new();
-        options.set_type(&self.recorder.mime_type());
-        Blob::new_with_blob_sequence_and_options(&parts, &options).ok()
-            .and_then(|blob| Url::create_object_url_with_blob(&blob).ok())
+        options.set_type(&mime_type);
+        let blob = Blob::new_with_blob_sequence_and_options(&parts, &options).ok()?;
+        let url = Url::create_object_url_with_blob(&blob).ok()?;
+        Some(AudioBackup { url, filename })
     }
 }
 

@@ -31,7 +31,7 @@ The service handles authentication, speech recognition, note generation, persist
 - Other client messages are `{"type":"pause","paused":true}`, `{"type":"pause","paused":false}`, `{"type":"highlight","at_ms":7440}`, and `{"type":"stop"}`.
 - Transcript frames have `type` (`partial` or `final`), a stable string `id`, a zero-based numeric `speaker`, `text`, and `at_ms`. They can include `end_ms` and `lag_ms`. A final replaces the corresponding partial.
 - Finish with a `notes` frame containing `summary`, `decisions: [{text, at_ms}]`, and `actions: [{task, owner, due, at_ms}]`. Use the persisted meeting’s `meeting_id` if the service assigns its own ID. Optional fields include `title` and `language`.
-- A terminal error is `{"type":"error","message":"…"}`. Audio captured in the current recording can be downloaded as a WebM backup if notes generation fails.
+- A terminal error is `{"type":"error","message":"…"}`. The audio backup uses the browser's recording format. Microphone input uses standard browser capture APIs. For meeting tab input, use a desktop browser that supports sharing tab audio, such as Chrome or Edge.
 
 ### REST
 

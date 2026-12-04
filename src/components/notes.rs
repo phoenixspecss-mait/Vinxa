@@ -138,9 +138,7 @@ fn ShareBar(meeting: MeetingSignal, toast: RwSignal<String>) -> impl IntoView {
         seen.set_value(id.clone());
         let saved = api::local(&format!("recap.token.{id}"));
         token.set(saved);
-        if token.get_untracked().is_none() {
-            create();
-        }
+        busy.set(false);
     });
 
     view! {
@@ -170,9 +168,10 @@ fn ShareBar(meeting: MeetingSignal, toast: RwSignal<String>) -> impl IntoView {
                     let Some(meeting) = meeting.get_untracked() else { return };
                     let Some(current) = token.get_untracked() else { return };
                     busy.set(true);
+                    let id = meeting.id.clone();
                     spawn_local(async move {
                         let result = api::revoke(&meeting, &current).await;
-                        if toast.try_get_untracked().is_none() { return; }
+                        if seen.try_with_value(|active| active == &id) != Some(true) { return; }
                         match result {
                             Ok(()) => {
                                 token.set(None);
