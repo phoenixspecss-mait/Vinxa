@@ -39,7 +39,15 @@ impl SttProvider for SarvamProvider {
         let mut header = HeaderValue::from_str(&self.0.key).context("Invalid Sarvam key format")?;
         header.set_sensitive(true);
         request.headers_mut().insert("api-subscription-key", header);
-        let (ws, _) = connect_async(request).await.context("Sarvam WebSocket handshake failed")?;
+        // Dependencies can enable both rustls crypto providers. Select one before
+        // tungstenite constructs its TLS client, respecting any existing default.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let (ws, _) = connect_async(request).await.map_err(|error| {
+            if let tokio_tungstenite::tungstenite::Error::Http(response) = &error {
+                return anyhow!("Sarvam WebSocket handshake returned HTTP {}", response.status());
+            }
+            anyhow!("Sarvam WebSocket handshake failed: {error}")
+        })?;
         let offset = milliseconds(config.offset_samples);
         let mut session = Session { ws, offset, sent: offset, from: offset, turn: 0, speakers: HashMap::new() };
         loop {

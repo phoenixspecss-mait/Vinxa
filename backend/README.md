@@ -6,7 +6,7 @@ An Axum server for the existing RECAP frontend. It binds to `127.0.0.1:8080` by 
 
 The existing project file `../.env` holds `SARVAM_API_KEY`. The backend reads it when the process environment and `backend/.env` do not supply a nonempty key. Both files are Git-ignored.
 
-Sherpa-ONNX works locally with model files and requires no key. Live notes and Q&A use a hosted chat-completions endpoint and require `LLM_API_KEY` in `backend/.env`. Set `LLM_URL` and `LLM_MODEL` for your provider. The endpoint must accept bearer authentication and JSON-object responses. The example points to OpenAI; a Sarvam key must be used only with the appropriate Sarvam endpoint and model if you choose Sarvam for notes as well.
+Sherpa-ONNX works locally with model files and requires no key. Live notes and Q&A use a hosted chat-completions endpoint. Set `LLM_API_KEY` in the backend environment, or leave it blank to reuse `SARVAM_API_KEY` when `LLM_URL` is an official Sarvam Chat Completions endpoint. Set `LLM_URL` and `LLM_MODEL` for your provider. The endpoint must accept bearer authentication and JSON-object responses. The example points to OpenAI; a Sarvam key must be used only with the appropriate Sarvam endpoint and model if you choose Sarvam for notes as well.
 
 Copy `.env.example` to `.env` in this backend folder. Set `FRONTEND_ORIGIN` to the frontend's exact HTTPS origin. You can list multiple origins separated by commas. The first origin is used in share links. `DEV=1` adds the two loopback origins on port 8080.
 

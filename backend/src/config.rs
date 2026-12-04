@@ -149,9 +149,20 @@ impl Config {
         let llm = if mock {
             None
         } else {
+            let endpoint = url(&default("LLM_URL", "https://api.openai.com/v1/chat/completions"), "LLM_URL", "https")?;
+            let key = match setting("LLM_API_KEY") {
+                Some(key) => key,
+                None if endpoint.host_str() == Some("api.sarvam.ai")
+                    && endpoint.port_or_known_default() == Some(443)
+                    && matches!(endpoint.path(), "/v1/chat/completions" | "/v2/chat/completions") =>
+                {
+                    required("SARVAM_API_KEY")?
+                }
+                None => required("LLM_API_KEY")?,
+            };
             Some(Llm {
-                key: required("LLM_API_KEY")?,
-                url: url(&default("LLM_URL", "https://api.openai.com/v1/chat/completions"), "LLM_URL", "https")?,
+                key,
+                url: endpoint,
                 model: default("LLM_MODEL", "gpt-4.1-mini"),
                 language: setting("NOTES_LANG"),
             })
