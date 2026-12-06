@@ -1,0 +1,13 @@
+{
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-southeast1",
+    "rules": "backend/firestore.rules",
+    "indexes": "backend/firestore.indexes.json"
+  }
+}

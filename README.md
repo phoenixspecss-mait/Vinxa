@@ -24,12 +24,13 @@ Set these Vercel build environment variables and redeploy to connect a service.
 | `RECAP_FIREBASE_API_KEY` | Firebase web app API key for accounts |
 | `RECAP_FIREBASE_AUTH_DOMAIN` | Firebase web app auth domain |
 | `RECAP_FIREBASE_PROJECT_ID` | Firebase project ID |
+| `RECAP_GOOGLE_SIGN_IN` | Set to `1` after enabling Google in Firebase Authentication |
 
 The service handles authentication, speech recognition, note generation, persistence, and cross-device share revocation. On a separate origin, allow the deployed site’s origin for credentialed REST requests and validate the browser’s WebSocket Origin.
 
 ### Accounts and meeting memory
 
-Create a Firebase web app for RECAP and enable Email/Password and Google in Authentication. Add the production frontend domain and the exact preview domains you plan to test to the authorized domains list. Set the three Firebase build variables above in Vercel, and configure the same project on Render before enabling accounts for users. The backend setup is documented in [backend/README.md](backend/README.md).
+Create a Firebase web app for RECAP and enable Email/Password in Authentication. Google sign-in is optional and requires configuring an OAuth support email in Firebase. Add the production frontend domain and the exact preview domains you plan to test to the authorized domains list. Set the three Firebase build variables above in Vercel, and configure the same project on Render before enabling accounts for users. The backend setup is documented in [backend/README.md](backend/README.md).
 
 The Account screen handles sign-in and sign-up. When accounts are enabled, Past meetings reads the signed-in history from Render. Conversation memory connects saved meetings, speakers, tasks, decisions, deadlines, projects, problems, and ideas. Each node has links back to the supporting meeting or timestamp. Browser-only meetings from older builds have no verified owner and are not imported automatically.
 

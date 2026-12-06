@@ -71,6 +71,12 @@ impl Socket {
         let queue = Rc::new(RefCell::new(Queue::default()));
         let pending = queue.clone();
         spawn_local(async move {
+            if !account.is_empty() {
+                if let Err(message) = crate::api::verify_private_session(&account).await {
+                    if !pending.borrow().closed { on_event(ServerEvent::Error { message, meeting_id: None }); }
+                    return;
+                }
+            }
             let mut delay = 250;
             while !pending.borrow().closed {
                 let token = match crate::auth::token(&account).await {

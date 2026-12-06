@@ -77,6 +77,19 @@ pub async fn saved_history() -> Result<Vec<Meeting>, String> {
         .await?.json().await.map_err(|_| "Your meeting history could not be read.".into())
 }
 
+pub async fn verify_private_session(expected: &str) -> Result<(), String> {
+    #[derive(Deserialize)]
+    struct Session { uid: String }
+    let token = crate::auth::token(expected).await?
+        .ok_or_else(|| "Sign in before recording.".to_owned())?;
+    let result: Session = check(credentials(Request::get(&endpoint("/api/account/session")))
+        .header("Authorization", &format!("Bearer {token}")).send().await).await
+        .map_err(|_| "The server could not verify your private recording session.".to_owned())?
+        .json().await.map_err(|_| "The server did not return a private session.".to_owned())?;
+    if result.uid != expected { return Err("Sign in again before recording.".into()); }
+    Ok(())
+}
+
 pub async fn review(meeting: &Meeting, change: serde_json::Value) -> Result<(), String> {
     if meeting.demo {
         return save(meeting);

@@ -1,6 +1,22 @@
 let presence;
 
-const defaults = { name: '', mode: 'listening', direct: 'chime', urgent: 'pulse', volume: 0.5, repeat: false };
+const defaults = { name: '', mode: 'listening', direct: 'chime', urgent: 'pulse', volume: 0.5, repeat: false, desktop: false };
+
+function savedSound(file) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('recap-alerts', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('sounds');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const transaction = database.transaction('sounds', file ? 'readwrite' : 'readonly');
+      const sounds = transaction.objectStore('sounds');
+      const request = file ? sounds.put(file, 'custom') : sounds.get('custom');
+      transaction.oncomplete = () => { database.close(); resolve(request.result); };
+      transaction.onabort = () => { database.close(); reject(transaction.error); };
+    };
+  });
+}
 
 function tone(context, sound, volume) {
   if (!context || context.state !== 'running') return;
@@ -26,7 +42,11 @@ export function classifyAlert(text, name) {
   const words = text.toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   const target = normalized.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   if (!target || !(' ' + words + ' ').includes(' ' + target + ' ')) return null;
-  const asks = /\?|\b(?:can you|could you|would you|what do you|do you|please (?:reply|confirm|approve|decide)|your (?:input|approval|decision))\b/i.test(text);
+  const tokens = (' ' + words + ' ').split(' ' + target + ' ');
+  const addressed = words === target || words.startsWith(target + ' ') || words.endsWith(' ' + target)
+    || /\b(?:can you|could you|would you|what do you|do you|please (?:reply|confirm|approve|decide)|your (?:input|approval|decision))\b/i.test(text)
+    || /\b(?:can|could|would|please|ask) $/.test(tokens[0] + ' ');
+  const asks = addressed && /[?？]|\b(?:can you|could you|would you|what do you|do you|please (?:reply|confirm|approve|decide)|your (?:input|approval|decision))\b/i.test(text);
   const urgent = /\b(?:urgent|asap|right now|before we (?:proceed|decide)|blocked|need (?:your|[^ ]+'s) (?:approval|decision|input))\b/i.test(text);
   return asks ? (urgent ? 'urgent' : 'direct') : 'mention';
 }
@@ -41,11 +61,15 @@ export function mountPresence(root) {
   let context;
   let soundUrl;
   let urgentTimer;
-  let desktop = false;
+  let desktop = settings.desktop;
+  let closed = false;
   let items = [];
   let session = '';
   let missed = [];
   const seen = new Set();
+  void savedSound().then((file) => {
+    if (file instanceof Blob && !closed && !soundUrl) soundUrl = URL.createObjectURL(file);
+  }).catch(() => {});
   for (const key of ['name', 'mode', 'direct', 'urgent', 'volume']) form.elements[key].value = settings[key];
   form.elements.repeat.checked = settings.repeat;
   function render() {
@@ -109,6 +133,7 @@ export function mountPresence(root) {
     if (soundUrl) URL.revokeObjectURL(soundUrl);
     soundUrl = URL.createObjectURL(file);
     status.textContent = 'Sound loaded. Choose Uploaded sound for direct or urgent alerts.';
+    void savedSound(file).catch(() => { status.textContent = 'Sound loaded for this visit. The browser could not save it.'; });
   });
   root.querySelector('[data-enable]').addEventListener('click', () => void enable());
   root.querySelector('[data-desktop]').addEventListener('click', async () => {
@@ -118,6 +143,8 @@ export function mountPresence(root) {
     }
     try {
       desktop = await Notification.requestPermission() === 'granted';
+      settings.desktop = desktop;
+      save();
       status.textContent = desktop ? 'Desktop alerts are on.' : 'Allow notifications in browser settings to enable desktop alerts.';
     } catch {
       status.textContent = 'This browser couldn’t enable desktop alerts.';
@@ -171,6 +198,7 @@ export function mountPresence(root) {
     },
     stop: stopRepeating,
     close() {
+      closed = true;
       stopRepeating();
       if (soundUrl) URL.revokeObjectURL(soundUrl);
       if (context) void context.close().catch(() => {});

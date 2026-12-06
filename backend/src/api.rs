@@ -37,6 +37,11 @@ pub async fn history(State(app): State<App>, Extension(account): Extension<Accou
     }).collect::<Vec<_>>())))
 }
 
+pub async fn session(Extension(account): Extension<Account>) -> Result<Json<Value>, ApiError> {
+    let uid = account.0.ok_or(ApiError(StatusCode::UNAUTHORIZED, "Private recording is unavailable"))?;
+    Ok(Json(json!({ "uid":uid })))
+}
+
 pub async fn owner(State(app): State<App>, Extension(account): Extension<Account>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
     authorized(&app, &id, &account).await?;
     let meeting = data(app.store.meeting(&id).await)?.ok_or_else(missing)?;

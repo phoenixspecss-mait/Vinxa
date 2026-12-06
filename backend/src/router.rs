@@ -28,6 +28,7 @@ pub fn build(app: App) -> Router {
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::AUTHORIZATION])
         .allow_credentials(true);
     let owned = Router::new()
+        .route("/api/account/session", get(api::session))
         .route("/api/meetings", get(api::history))
         .route("/api/meetings/{id}", get(api::owner))
         .route("/api/meetings/{id}/share", post(api::create_share).delete(api::revoke))

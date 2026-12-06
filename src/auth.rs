@@ -28,6 +28,10 @@ pub fn configured() -> bool {
     SETTINGS.iter().all(|setting| setting.is_some_and(|value| !value.trim().is_empty()))
 }
 
+fn google_enabled() -> bool {
+    configured() && option_env!("RECAP_GOOGLE_SIGN_IN") == Some("1")
+}
+
 pub fn uid() -> String {
     current_user_id()
 }
@@ -119,7 +123,10 @@ pub fn AccountPage() -> impl IntoView {
                             <button type="button" aria-pressed=move || create.get().to_string()
                                 on:click=move |_| { create.set(true); message.set(String::new()); }>"Create account"</button>
                         </div>
-                        <button type="button" class="secondary-button" disabled=move || busy.get() on:click=move |_| submit("google")>"Continue with Google"</button>
+                        <Show when=google_enabled>
+                            <button type="button" class="secondary-button" disabled=move || busy.get()
+                                on:click=move |_| submit("google")>"Continue with Google"</button>
+                        </Show>
                         <form class="copilot-form" on:submit=move |event| {
                             event.prevent_default();
                             submit(if create.get_untracked() { "create" } else { "password" });

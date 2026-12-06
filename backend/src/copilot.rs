@@ -78,7 +78,7 @@ impl Copilot {
                 // Task processes vary in which deadline field they expose. The description
                 // always preserves the agreed deadline.
                 (self.client.post(url).basic_auth("", Some(target.token.trim()))
-                    .json(&fields).header("content-type", "application/json-patch+json"), "id")
+                    .header("content-type", "application/json-patch+json").json(&fields), "id")
             }
             _ => anyhow::bail!("Unsupported task platform"),
         };
