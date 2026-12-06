@@ -132,8 +132,12 @@ impl Studio {
         let stream_frames = staged.clone();
         let audio_session = session.clone();
         let track_session = session.clone();
+        let permission_session = session.clone();
         spawn_local(async move {
-            let capture = Capture::start(source, mix,
+            let capture = Capture::start(
+                source,
+                mix,
+                move || self.session.try_with_value(|active| active == &permission_session) == Some(true),
                 move |bytes| {
                     if self.session.try_with_value(|active| active == &audio_session) != Some(true) {
                         return;
@@ -183,6 +187,13 @@ impl Studio {
                 Err(error) => self.state.set(RecorderState::Error(error)),
             }
         });
+    }
+
+    pub fn cancel_permission(self) {
+        if self.state.get_untracked() == RecorderState::RequestingPermission {
+            self.session.set_value(String::new());
+            self.state.set(RecorderState::Idle);
+        }
     }
 
     fn replay(self) {

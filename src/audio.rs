@@ -94,6 +94,7 @@ impl Capture {
     pub async fn start(
         source: Source,
         mix_microphone: bool,
+        is_current: impl Fn() -> bool,
         pcm: impl FnMut(Vec<u8>) + 'static,
         ended: impl FnMut(Event) + 'static,
     ) -> Result<Self, String> {
@@ -111,13 +112,14 @@ impl Capture {
         if ["AudioContext", "AudioWorkletNode", "MediaRecorder"].iter().any(|name| !is_function(window.as_ref(), name)) {
             return Err("Audio recording is unavailable in this browser. Try an updated browser or the sample meeting.".into());
         }
-        Self::open(devices, source, mix_microphone, pcm, ended).await.map_err(|error| message(error, source))
+        Self::open(devices, source, mix_microphone, is_current, pcm, ended).await.map_err(|error| message(error, source))
     }
 
     async fn open(
         devices: web_sys::MediaDevices,
         source: Source,
         mix_microphone: bool,
+        is_current: impl Fn() -> bool,
         mut pcm: impl FnMut(Vec<u8>) + 'static,
         ended: impl FnMut(Event) + 'static,
     ) -> Result<Self, JsValue> {
@@ -129,8 +131,14 @@ impl Capture {
         };
         let ended_tracks = primary.get_audio_tracks().iter().filter_map(|track| track.dyn_into::<MediaStreamTrack>().ok()).collect::<Vec<_>>();
         let mut streams = Streams(vec![primary]);
+        if !is_current() {
+            return Err(JsValue::from_str("Recording was cancelled."));
+        }
         if source == Source::Tab && mix_microphone {
             streams.0.push(microphone(&devices).await?);
+            if !is_current() {
+                return Err(JsValue::from_str("Recording was cancelled."));
+            }
         }
         JsFuture::from(resume).await?;
         let worklet_api: web_sys::Worklet = context.0.audio_worklet()?.unchecked_into();

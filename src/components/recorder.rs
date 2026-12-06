@@ -188,6 +188,11 @@ pub fn RecorderSection() -> impl IntoView {
                                     </button>
                                 </Show>
                                 <RecordButton studio=studio/>
+                                <Show when=move || studio.state.get() == RecorderState::RequestingPermission>
+                                    <button type="button" class="text-button" on:click=move |_| studio.cancel_permission()>
+                                        "Cancel recording setup"
+                                    </button>
+                                </Show>
                                 <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
                                     <button type="button" class="text-button" on:click=move |_| studio.start(true)>
                                         "Try a sample meeting" <Arrow/>

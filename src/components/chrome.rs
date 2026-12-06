@@ -45,6 +45,9 @@ pub fn Chrome(
 ) -> impl IntoView {
     let banner = create_rw_signal(true);
     let panel = create_rw_signal("menu");
+    let intro_href = if home { "#intro" } else { "/" };
+    let recorder_href = if home { "#recorder" } else { "/#recorder" };
+    let notes_href = if home { "#notes" } else { "/#notes" };
     let show_banner = move || home && banner.get() && scroll_top.get() <= 40.0;
     let status = move || match state.get() {
         RecorderState::Idle | RecorderState::Error(_) => "IDLE".to_owned(),
@@ -66,7 +69,7 @@ pub fn Chrome(
         <a class="skip-link" href="#main-content">"Skip to content"</a>
         <header class="site-chrome" class:banner-on=show_banner>
             <div class="announcement" aria-hidden=move || (!show_banner()).to_string()>
-                <a href="/#recorder" tabindex=move || if show_banner() { "0" } else { "-1" } on:click=move |event| navigate(event, "recorder", home)>
+                <a href=recorder_href tabindex=move || if show_banner() { "0" } else { "-1" } on:click=move |event| navigate(event, "recorder", home)>
                     <span class="announcement-flare" aria-hidden="true"></span>
                     <span><strong>"New:"</strong>" RECAP V1 Is Here – Notes Before Your Next Call"</span>
                     <Arrow/>
@@ -74,7 +77,7 @@ pub fn Chrome(
                 <button type="button" class="announcement-close" tabindex=move || if show_banner() { "0" } else { "-1" } aria-label="Dismiss announcement" on:click=move |_| banner.set(false)>"×"</button>
             </div>
             <nav class="site-nav" aria-label="Main navigation">
-                <a class="brand" href="/" aria-label="RECAP home" on:click=move |event| navigate(event, "intro", home)>
+                <a class="brand" href=intro_href aria-label="RECAP home" on:click=move |event| navigate(event, "intro", home)>
                     <span class="brand-mark" aria-hidden="true"></span><span>"RECAP"</span>
                 </a>
                 {if read_only {
@@ -92,7 +95,7 @@ pub fn Chrome(
                             <span class="status-chip" class:is-live=move || state.get() == RecorderState::Live>
                                 <i></i>{status}
                             </span>
-                            <a class="outline-button nav-record" href="/#recorder" on:click=move |event| navigate(event, "recorder", home)>
+                            <a class="outline-button nav-record" href=recorder_href on:click=move |event| navigate(event, "recorder", home)>
                                 <span class="pair-dots" aria-hidden="true"></span>"START RECORDING"
                             </a>
                         </div>
@@ -144,9 +147,9 @@ pub fn Chrome(
                         }.into_view(),
                         _ => view! {
                             <div class="menu-list">
-                                <a href="/#intro" on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "intro", home); }>"Intro" <Arrow/></a>
-                                <a href="/#recorder" on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "recorder", home); }>"Recorder" <Arrow/></a>
-                                <a href="/#notes" on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "notes", home); }>"Notes" <Arrow/></a>
+                                <a href=intro_href on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "intro", home); }>"Intro" <Arrow/></a>
+                                <a href=recorder_href on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "recorder", home); }>"Recorder" <Arrow/></a>
+                                <a href=notes_href on:click=move |event| { if let Some(dialog) = dialog("recap-menu") { dialog.close(); } navigate(event, "notes", home); }>"Notes" <Arrow/></a>
                                 <button type="button" on:click=move |_| open("past")>"Past meetings" <Arrow/></button>
                             </div>
                         }.into_view(),
