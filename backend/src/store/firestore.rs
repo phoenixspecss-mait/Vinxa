@@ -34,6 +34,14 @@ impl Store for Firestore {
         Ok(record)
     }
 
+    async fn list(&self, owner: &str) -> Result<Vec<Meeting>> {
+        let mut meetings: Vec<Meeting> = self.db.fluent().select().from("meetings")
+            .filter(|query| query.field("owner_uid").eq(owner.to_owned()))
+            .obj().query().await?;
+        meetings.sort_by_key(|meeting| std::cmp::Reverse(meeting.created_at));
+        Ok(meetings)
+    }
+
     async fn meeting(&self, id: &str) -> Result<Option<CompleteMeeting>> {
         let Some(meeting) = self.info(id).await? else { return Ok(None) };
         let parent = self.db.parent_path("meetings", id)?;

@@ -12,6 +12,10 @@ Copy `.env.example` to `.env` in this backend folder. Set `FRONTEND_ORIGIN` to t
 
 Use `STORE=memory` for an ephemeral demo. For persistent meetings, set `STORE=firestore`, `FIREBASE_PROJECT_ID`, and `GOOGLE_APPLICATION_CREDENTIALS` to the path of a service account JSON file with Firestore access. Keep that file outside the Git repo. Apply `firestore.rules` and `firestore.indexes.json` to the Firebase project through your usual Firebase workflow. The rules deny direct client access; the backend uses the service account.
 
+For private, account-owned recordings, set `FIREBASE_AUTH_API_KEY` on Render to the Firebase web app API key from the same project. Configure the Vercel frontend with the matching Firebase variables before testing. Render verifies Firebase ID tokens on owner routes and at the start of a WebSocket recording. Set `STORE=firestore` for durable history. Existing records without an owner ID remain separate from account history. Share links remain read-only and revocable.
+
+The server builds tasks and conversation entities from the finalized transcript. Confirm tasks before exporting them. Jira Cloud and Azure DevOps exports use the destination token supplied for that specific request. Dubbing uses `SARVAM_API_KEY` for translation and speech synthesis.
+
 ## Deploy to Render
 
 1. Push the backend source and the repository's `render.yaml` to GitHub. In the Render Dashboard, select **New → Blueprint** and connect the repository. Render builds the Docker image and downloads the Sherpa models during the build.

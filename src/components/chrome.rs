@@ -58,9 +58,24 @@ pub fn Chrome(
         RecorderState::Ready => "READY".to_owned(),
     };
     let past = create_rw_signal(Vec::<crate::models::Meeting>::new());
+    let past_message = create_rw_signal(String::new());
     let open = move |name| {
         if name == "past" {
-            past.set(api::history());
+            if crate::auth::configured() {
+                past.set(Vec::new());
+                past_message.set("Loading your saved meetings…".into());
+                spawn_local(async move {
+                    match api::saved_history().await {
+                        Ok(meetings) => {
+                            let _ = past.try_set(meetings);
+                            let _ = past_message.try_set(String::new());
+                        }
+                        Err(error) => { let _ = past_message.try_set(error); }
+                    }
+                });
+            } else {
+                past.set(api::history());
+            }
         }
         open_menu(panel, name);
     };
@@ -120,6 +135,9 @@ pub fn Chrome(
                     {move || match panel.get() {
                         "past" => view! {
                             <div class="past-list">
+                                <p role="status">{move || past_message.get()}</p>
+                                <a href="/memory"><span>"Conversation memory"</span><Arrow/></a>
+                                <a href="/account"><span>"Account"</span><Arrow/></a>
                                 <For each=move || past.get() key=|meeting| meeting.id.clone() children=move |meeting| {
                                     let url = format!("/m/{}", meeting.id);
                                     view! { <a href=url><span>{meeting.title}</span><small>{meeting.date}</small><Arrow/></a> }

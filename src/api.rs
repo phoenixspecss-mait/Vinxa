@@ -36,11 +36,18 @@ pub fn store<T: Serialize>(key: &str, data: &T) -> Result<(), String> {
 }
 
 pub fn history() -> Vec<Meeting> {
-    local("recap.meetings.v1").unwrap_or_default()
+    let meetings: Vec<Meeting> = local("recap.meetings.v1").unwrap_or_default();
+    if crate::auth::configured() {
+        return meetings.into_iter().filter(|meeting| is_demo_id(&meeting.id)).collect();
+    }
+    meetings
 }
 
 pub fn save(meeting: &Meeting) -> Result<(), String> {
-    let mut meetings = history();
+    if crate::auth::configured() && !meeting.demo {
+        return Ok(());
+    }
+    let mut meetings: Vec<Meeting> = local("recap.meetings.v1").unwrap_or_default();
     meetings.retain(|entry| entry.id != meeting.id);
     meetings.insert(0, meeting.clone());
     store("recap.meetings.v1", &meetings)
@@ -54,13 +61,67 @@ fn credentials(request: RequestBuilder) -> RequestBuilder {
     })
 }
 
+async fn owned(request: RequestBuilder) -> Result<RequestBuilder, String> {
+    let request = credentials(request);
+    Ok(match crate::auth::token("").await? {
+        Some(token) => request.header("Authorization", &format!("Bearer {token}")),
+        None => request,
+    })
+}
+
+pub async fn saved_history() -> Result<Vec<Meeting>, String> {
+    if !crate::auth::configured() {
+        return Ok(history());
+    }
+    check(owned(Request::get(&endpoint("/api/meetings"))).await?.send().await)
+        .await?.json().await.map_err(|_| "Your meeting history could not be read.".into())
+}
+
+pub async fn review(meeting: &Meeting, change: serde_json::Value) -> Result<(), String> {
+    if meeting.demo {
+        return save(meeting);
+    }
+    let url = endpoint(&format!("/api/meetings/{}/review", segment(&meeting.id)));
+    let request = owned(Request::post(&url)).await?.json(&change).map_err(|error| error.to_string())?;
+    check(request.send().await).await?;
+    Ok(())
+}
+
+pub async fn send_task(id: &str, index: usize, destination: serde_json::Value) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Created { id: String }
+    let url = endpoint(&format!("/api/meetings/{}/tasks/{index}/send", segment(id)));
+    let request = owned(Request::post(&url)).await?.json(&destination).map_err(|error| error.to_string())?;
+    let result: Created = check(request.send().await).await?.json().await
+        .map_err(|_| "The task tracker did not return an item ID.".to_owned())?;
+    Ok(result.id)
+}
+
+#[derive(Deserialize)]
+pub struct DubPart {
+    pub audio: String,
+    pub total: usize,
+}
+
+pub async fn dub_part(id: &str, language: &str, index: usize) -> Result<DubPart, String> {
+    let url = endpoint(&format!("/api/meetings/{}/dub", segment(id)));
+    let request = owned(Request::post(&url)).await?.json(&serde_json::json!({ "language":language, "index":index }))
+        .map_err(|error| error.to_string())?;
+    check(request.send().await).await?.json().await.map_err(|_| "The dub could not be read.".into())
+}
+
 async fn check(result: Result<Response, gloo_net::Error>) -> Result<Response, String> {
     let response = result.map_err(|_| "The notes service could not be reached.".to_owned())?;
     match response.status() {
         200..=299 => Ok(response),
         401 | 403 => Err("You don’t have access to this meeting.".into()),
         404 | 410 => Err("This meeting or share link is unavailable.".into()),
-        status => Err(format!("The notes service returned HTTP {status}.")),
+        status => {
+            #[derive(Deserialize)]
+            struct Failure { message: String }
+            Err(response.json::<Failure>().await.map(|result| result.message)
+                .unwrap_or_else(|_| format!("The notes service returned HTTP {status}.")))
+        }
     }
 }
 
@@ -72,7 +133,7 @@ pub async fn meeting(id: &str) -> Result<Meeting, String> {
         meeting.demo = is_demo_id(&meeting.id);
         return Ok(meeting);
     }
-    check(credentials(Request::get(&endpoint(&format!("/api/meetings/{}", segment(id))))).send().await)
+    check(owned(Request::get(&endpoint(&format!("/api/meetings/{}", segment(id))))).await?.send().await)
         .await?.json().await.map_err(|_| "This meeting could not be read.".into())
 }
 
@@ -118,7 +179,7 @@ pub async fn create_share(meeting: &Meeting) -> Result<String, String> {
         store(&format!("recap.share.{token}"), &LocalShare { meeting: meeting.clone(), revoked: false })?;
         token
     } else {
-        let request = credentials(Request::post(&endpoint(&format!("/api/meetings/{}/share", segment(&meeting.id)))))
+        let request = owned(Request::post(&endpoint(&format!("/api/meetings/{}/share", segment(&meeting.id))))).await?
             .json(meeting).map_err(|error| error.to_string())?;
         let response: ShareResponse = check(request.send().await).await?.json().await
             .map_err(|_| "The notes service did not return a share token.".to_owned())?;
@@ -137,7 +198,7 @@ pub async fn revoke(meeting: &Meeting, token: &str) -> Result<(), String> {
     if meeting.demo {
         store(&format!("recap.share.{token}"), &LocalShare { meeting: meeting.clone(), revoked: true })?;
     } else {
-        check(credentials(Request::delete(&endpoint(&format!("/api/meetings/{}/share", segment(&meeting.id))))).send().await).await?;
+        check(owned(Request::delete(&endpoint(&format!("/api/meetings/{}/share", segment(&meeting.id))))).await?.send().await).await?;
     }
     if let Ok(Some(storage)) = leptos::window().local_storage() {
         let _ = storage.remove_item(&format!("recap.token.{}", meeting.id));
@@ -170,13 +231,13 @@ pub async fn ask(meeting: &Meeting, question: &str) -> Result<Answer, String> {
         };
         return Ok(answer);
     }
-    let request = credentials(Request::post(&endpoint(&format!("/api/meetings/{}/ask", segment(&meeting.id)))))
+    let request = owned(Request::post(&endpoint(&format!("/api/meetings/{}/ask", segment(&meeting.id))))).await?
         .json(&serde_json::json!({ "question": question })).map_err(|error| error.to_string())?;
     check(request.send().await).await?.json().await.map_err(|_| "The answer could not be read.".into())
 }
 
 pub async fn retry_notes(id: &str) -> Result<Meeting, String> {
-    let request = credentials(Request::post(&endpoint(&format!("/api/meetings/{}/notes/retry", segment(id)))));
+    let request = owned(Request::post(&endpoint(&format!("/api/meetings/{}/notes/retry", segment(id))))).await?;
     let response = request.send().await.map_err(|_| "The notes service could not be reached.".to_owned())?;
     if response.status() == 502 {
         return Err("Notes generation failed again. The transcript is still saved.".into());
@@ -194,8 +255,12 @@ pub async fn send_webhook(url: &str, meeting: &Meeting) -> Result<(), String> {
     if parsed.protocol() != "https:" || !parsed.username().is_empty() || !parsed.password().is_empty() {
         return Err("Enter an HTTPS webhook URL without embedded credentials.".into());
     }
+    let actions = meeting.notes.actions.iter().filter(|item| item.confirmed && !item.owner.trim().is_empty()).collect::<Vec<_>>();
+    if actions.is_empty() {
+        return Err("Review and confirm at least one task before sending.".into());
+    }
     let request = Request::post(url).credentials(RequestCredentials::Omit)
-        .json(&serde_json::json!({ "title": meeting.title, "actions": meeting.notes.actions }))
+        .json(&serde_json::json!({ "title": meeting.title, "actions": actions }))
         .map_err(|error| error.to_string())?;
     let response = request.send().await.map_err(|_| "The webhook could not be reached. It must accept requests from this site.".to_owned())?;
     if response.ok() {

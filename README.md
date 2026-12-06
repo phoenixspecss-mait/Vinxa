@@ -21,12 +21,27 @@ Set these Vercel build environment variables and redeploy to connect a service.
 | --- | --- |
 | `RECAP_WS_URL` | Full `wss://` endpoint for the transcription session |
 | `RECAP_API_URL` | Optional REST origin. Leave unset to use same-origin `/api/…` endpoints |
+| `RECAP_FIREBASE_API_KEY` | Firebase web app API key for accounts |
+| `RECAP_FIREBASE_AUTH_DOMAIN` | Firebase web app auth domain |
+| `RECAP_FIREBASE_PROJECT_ID` | Firebase project ID |
 
 The service handles authentication, speech recognition, note generation, persistence, and cross-device share revocation. On a separate origin, allow the deployed site’s origin for credentialed REST requests and validate the browser’s WebSocket Origin.
 
+### Accounts and meeting memory
+
+Create a Firebase web app for RECAP and enable Email/Password and Google in Authentication. Add the production frontend domain and the exact preview domains you plan to test to the authorized domains list. Set the three Firebase build variables above in Vercel, and configure the same project on Render before enabling accounts for users. The backend setup is documented in [backend/README.md](backend/README.md).
+
+The Account screen handles sign-in and sign-up. When accounts are enabled, Past meetings reads the signed-in history from Render. Conversation memory connects saved meetings, speakers, tasks, decisions, deadlines, projects, problems, and ideas. Each node has links back to the supporting meeting or timestamp. Browser-only meetings from older builds have no verified owner and are not imported automatically.
+
+Review the owner and deadline on an action card before confirming it. For direct export, choose a confirmed task and provide your Jira Cloud or Azure DevOps destination. The tracker token is used for that request. The optional tracker assignee field uses the tracker’s own account identifier. The agreed owner and deadline are included in the task description.
+
+Meeting presence and alert sounds are controlled in the recorder. Alerts are based on final transcript lines and run while the browser can process the meeting. Mentions are silent, direct questions can play a sound, and urgent alerts can repeat if enabled. Choose a built-in sound or upload your own.
+
+Dub the meeting translates the saved transcript and generates a downloadable WAV narration using Sarvam. It needs a server key with translation and text-to-speech access. The narration follows transcript order and uses a synthetic voice.
+
 ### WebSocket
 
-- RECAP starts with `{"type":"start","lang":"auto","source":"mic","session_id":"…","resume_bytes":0}`. A tab uses `"source":"tab"`. A reconnect repeats the start with the same session ID and the number of bytes sent so far, then drains queued audio.
+- RECAP starts with `{"type":"start","lang":"auto","source":"mic","session_id":"…","resume_bytes":0}`. A tab uses `"source":"tab"`. When accounts are enabled, the start frame includes a Firebase `id_token`. A reconnect repeats the start with the same session ID and the number of bytes sent so far, then drains queued audio.
 - Binary messages contain little-endian mono PCM16 at 16 kHz, in 100 ms frames. The final frame can be shorter.
 - Other client messages are `{"type":"pause","paused":true}`, `{"type":"pause","paused":false}`, `{"type":"highlight","at_ms":7440}`, and `{"type":"stop"}`.
 - Transcript frames have `type` (`partial` or `final`), a stable string `id`, a zero-based numeric `speaker`, `text`, and `at_ms`. They can include `end_ms` and `lag_ms`. A final replaces the corresponding partial.

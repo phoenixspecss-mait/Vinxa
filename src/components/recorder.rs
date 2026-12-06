@@ -198,6 +198,7 @@ pub fn RecorderSection() -> impl IntoView {
                                         "Try a sample meeting" <Arrow/>
                                     </button>
                                 </Show>
+                                <a class="text-button" href="/account">"Account" <Arrow/></a>
                             </div>
                             {move || studio.backup.get().map(|backup| view! {
                                 <a class="text-button backup-link" href=backup.url download=backup.filename>"Download audio backup" <Arrow direction="down"/></a>
@@ -243,6 +244,7 @@ pub fn RecorderSection() -> impl IntoView {
                         </Show>
                     </div>
                 </Show>
+                <crate::components::copilot::PresenceControls/>
                 <div class="section-foot" aria-hidden="true"><span></span></div>
             </div>
         </section>

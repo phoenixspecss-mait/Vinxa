@@ -10,6 +10,7 @@ use tokio::sync::{mpsc, oneshot};
 #[async_trait]
 pub trait Store: Send + Sync + 'static {
     async fn info(&self, id: &str) -> Result<Option<Meeting>>;
+    async fn list(&self, owner: &str) -> Result<Vec<Meeting>>;
     async fn meeting(&self, id: &str) -> Result<Option<CompleteMeeting>>;
     async fn create(&self, meeting: &Meeting) -> Result<()>;
     async fn update(&self, meeting: &Meeting) -> Result<()>;

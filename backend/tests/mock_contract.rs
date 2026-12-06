@@ -2,8 +2,11 @@ use anyhow::{Context, Result};
 use axum::http::HeaderValue;
 use futures_util::{SinkExt, StreamExt};
 use recap_backend::{
+    api,
+    auth::Account,
     config::{Config, Models, StoreMode},
     notes::NotesService,
+    models::{Lang, Meeting, Source},
     router::{self, App},
     store,
     stt::SttRouter,
@@ -13,18 +16,55 @@ use std::{sync::{atomic::AtomicBool, Arc}, time::Duration};
 use tokio::{net::TcpListener, time};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+#[tokio::test]
+async fn private_meetings_are_scoped_to_their_account() -> Result<()> {
+    let store = store::start(&StoreMode::Memory).await?;
+    let mut meeting = Meeting::new("private-meeting".into(), Lang::En, Source::Tab, "mock".into());
+    meeting.owner_uid = Some("recording-owner".into());
+    store.create(&meeting).await?;
+    let app = App {
+        store, stt: SttRouter::load(&Config {
+            bind: "127.0.0.1:0".parse()?,
+            origins: Vec::new(),
+            primary_origin: String::new(),
+            tunnel_url: None,
+            sarvam: None,
+            llm: None,
+            models: Models::from_env(),
+            store: StoreMode::Memory,
+            firebase_auth: None,
+            mock: true,
+            force_fallback: false,
+        }).await?,
+        notes: NotesService::new(None)?,
+        copilot: recap_backend::copilot::Copilot::new(None)?,
+        rooms: Default::default(),
+        origins: Default::default(),
+        primary_origin: String::new(),
+        ready: Default::default(),
+        auth: None,
+        edits: Default::default(),
+    };
+    assert_eq!(app.store.list("recording-owner").await?.len(), 1);
+    assert!(app.store.list("another-account").await?.is_empty());
+    assert!(api::authorized(&app, &meeting.id, &Account(Some("recording-owner".into()))).await.is_ok());
+    assert!(api::authorized(&app, &meeting.id, &Account(Some("another-account".into()))).await.is_err());
+    assert!(api::authorized(&app, &meeting.id, &Account(None)).await.is_err());
+    Ok(())
+}
+
 async fn mock_server() -> Result<(String, tokio::task::JoinHandle<()>)> {
     let origin = HeaderValue::from_static("https://recap.example");
     let config = Config {
         bind: "127.0.0.1:0".parse()?, origins: vec![origin], primary_origin: "https://recap.example".into(),
         tunnel_url: None, sarvam: None, llm: None, models: Models::from_env(),
-        store: StoreMode::Memory, mock: true, force_fallback: false,
+        store: StoreMode::Memory, firebase_auth: None, mock: true, force_fallback: false,
     };
     let listener = TcpListener::bind(config.bind).await?;
     let address = listener.local_addr()?;
     let app = App {
         store: store::start(&config.store).await?, stt: SttRouter::load(&config).await?,
-        notes: NotesService::new(None)?, rooms: Default::default(), origins: Arc::new(config.origins),
+        notes: NotesService::new(None)?, copilot: recap_backend::copilot::Copilot::new(None)?, auth: None, edits: Default::default(), rooms: Default::default(), origins: Arc::new(config.origins),
         primary_origin: config.primary_origin, ready: Arc::new(AtomicBool::new(true)),
     };
     let task = tokio::spawn(async move { let _ = axum::serve(listener, router::build(app)).await; });

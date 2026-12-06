@@ -64,6 +64,7 @@ impl Socket {
         language: String,
         source: Source,
         session: String,
+        account: String,
         mut on_event: impl FnMut(ServerEvent) + 'static,
         mut on_connection: impl FnMut(bool) + 'static,
     ) -> Self {
@@ -72,6 +73,14 @@ impl Socket {
         spawn_local(async move {
             let mut delay = 250;
             while !pending.borrow().closed {
+                let token = match crate::auth::token(&account).await {
+                    Ok(token) => token,
+                    Err(message) => {
+                        on_event(ServerEvent::Error { message, meeting_id: None });
+                        return;
+                    }
+                };
+                if pending.borrow().closed { return; }
                 let Ok(socket) = WebSocket::open(&url) else {
                     on_connection(false);
                     TimeoutFuture::new(delay).await;
@@ -92,7 +101,7 @@ impl Socket {
                     let stopped = pending.borrow().stopped;
                     let start = json!({
                         "type": "start", "lang": language, "source": source.protocol(),
-                        "session_id": session, "resume_bytes": resume_bytes
+                        "session_id": session, "resume_bytes": resume_bytes, "id_token": token
                     });
                     let (mut sink, mut incoming) = socket.split();
                     if sink.send(Message::Text(start.to_string())).await.is_ok() {

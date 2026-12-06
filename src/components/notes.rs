@@ -24,6 +24,15 @@ fn edit(meeting: MeetingSignal, toast: RwSignal<String>, change: impl FnOnce(&mu
     });
 }
 
+fn sync_change(meeting: MeetingSignal, toast: RwSignal<String>, change: serde_json::Value) {
+    let Some(current) = meeting.get_untracked().filter(|current| !current.demo) else { return };
+    spawn_local(async move {
+        if let Err(error) = api::review(&current, change).await {
+            if toast.try_get_untracked().is_some() { notify(toast, &error); }
+        }
+    });
+}
+
 fn jump_to(target: Target, time: u64) {
     target.update(|current| *current = Some((time, current.map_or(0, |(_, sequence)| sequence.wrapping_add(1)))));
 }
@@ -68,26 +77,90 @@ fn ActionItemRow(
     read_only: bool,
 ) -> impl IntoView {
     let action = create_memo(move |_| meeting.with(|meeting| meeting.as_ref().and_then(|meeting| meeting.notes.actions.get(index).cloned())));
+    let reviewing = create_rw_signal(false);
+    let owner = create_rw_signal(String::new());
+    let due = create_rw_signal(String::new());
+    let busy = create_rw_signal(false);
+    let feedback = create_rw_signal(String::new());
     view! {
         <li class:complete=move || action.with(|action| action.as_ref().is_some_and(|action| action.done))>
             <input type="checkbox" disabled=read_only
                 aria-label=move || format!("Mark {} complete", action.with(|item| item.as_ref().map(|item| item.task.clone()).unwrap_or_default()))
                 prop:checked=move || action.with(|action| action.as_ref().is_some_and(|action| action.done))
-                on:change=move |event| edit(meeting, toast, |meeting| {
-                    if let Some(action) = meeting.notes.actions.get_mut(index) {
-                        action.done = event_target_checked(&event);
-                    }
-                })/>
+                on:change=move |event| {
+                    let done = event_target_checked(&event);
+                    edit(meeting, toast, |meeting| {
+                        if let Some(action) = meeting.notes.actions.get_mut(index) { action.done = done; }
+                    });
+                    sync_change(meeting, toast, serde_json::json!({ "action": { "index":index, "done":done } }));
+                }/>
             {move || action.get().map(|item| view! {
                 <div>
                     <p>{item.task}</p>
                     <div class="action-meta">
-                        <span class="person-chip">{if item.owner.is_empty() { "Unassigned".to_owned() } else { item.owner }}</span>
-                        {(!item.due.is_empty()).then(|| view! { <span class="due-chip mono">{item.due}</span> })}
+                        <span class="person-chip">{if item.owner.is_empty() { "Owner needs confirmation".to_owned() } else { item.owner }}</span>
+                        <span class="due-chip mono">{if item.due.is_empty() { "No deadline set".to_owned() } else { item.due }}</span>
                         <Timestamp at_ms=item.at_ms target=target/>
                     </div>
+                    {(!read_only).then(|| view! {
+                        <button type="button" class="text-button" on:click=move |_| {
+                            let Some(current) = action.get_untracked() else { return };
+                            owner.set(current.owner);
+                            due.set(current.due);
+                            feedback.set(String::new());
+                            reviewing.update(|visible| *visible = !*visible);
+                        }>{move || if action.with(|value| value.as_ref().is_some_and(|item| item.confirmed)) { "Confirmed · Edit" } else { "Review task" }}</button>
+                    })}
                 </div>
             })}
+            <Show when=move || reviewing.get() && !read_only>
+                <form class="copilot-form task-review" on:submit=move |event| {
+                    event.prevent_default();
+                    if busy.get_untracked() { return; }
+                    let owner = owner.get_untracked().trim().to_owned();
+                    let due = due.get_untracked().trim().to_owned();
+                    if owner.is_empty() {
+                        feedback.set("Who owns this task?".into());
+                        return;
+                    }
+                    let Some(mut updated) = meeting.get_untracked() else { return };
+                    let Some(task) = updated.notes.actions.get_mut(index) else { return };
+                    task.owner = owner.clone();
+                    task.due = due.clone();
+                    task.confirmed = true;
+                    let id = updated.id.clone();
+                    busy.set(true);
+                    feedback.set(String::new());
+                    spawn_local(async move {
+                        let result = api::review(&updated, serde_json::json!({
+                            "action": {"index":index, "owner":owner, "due":due, "confirmed":true}
+                        })).await;
+                        if busy.try_get_untracked().is_none() { return; }
+                        busy.set(false);
+                        match result {
+                            Ok(()) if meeting.with_untracked(|entry| entry.as_ref().is_some_and(|entry| entry.id == id)) => {
+                                edit(meeting, toast, |entry| {
+                                    if let Some(task) = entry.notes.actions.get_mut(index) {
+                                        task.owner = owner;
+                                        task.due = due;
+                                        task.confirmed = true;
+                                    }
+                                });
+                                reviewing.set(false);
+                            }
+                            Ok(()) => {}
+                            Err(error) => feedback.set(error),
+                        }
+                    });
+                }>
+                    <label>"Confirm owner"<input type="text" required maxlength="100" prop:value=move || owner.get()
+                        on:input=move |event| owner.set(event_target_value(&event))/></label>
+                    <label>"Deadline"<input type="text" maxlength="100" placeholder="YYYY-MM-DD or agreed deadline" prop:value=move || due.get()
+                        on:input=move |event| due.set(event_target_value(&event))/></label>
+                    <button type="submit" class="secondary-button" disabled=move || busy.get()>"Confirm task"</button>
+                    <p role="status">{move || feedback.get()}</p>
+                </form>
+            </Show>
         </li>
     }
 }
@@ -202,7 +275,7 @@ fn Webhook(meeting: MeetingSignal, toast: RwSignal<String>) -> impl IntoView {
             <button type="button" class="text-button webhook-button" on:click=move |_| {
                 result.set(String::new());
                 if let Some(dialog) = dialog() { let _ = dialog.show_modal(); }
-            }>"Send to Jira / Azure DevOps" <Arrow/></button>
+            }>"Send via webhook" <Arrow/></button>
             <dialog class="modal" aria-label="Send action items">
                 <div class="modal-header">
                     <h2>"Send action items"</h2>
@@ -230,7 +303,7 @@ fn Webhook(meeting: MeetingSignal, toast: RwSignal<String>) -> impl IntoView {
                     <label for="action-webhook">"Webhook URL"</label>
                     <input id="action-webhook" type="url" required autocapitalize="none" spellcheck="false"
                         placeholder="https://" on:input=move |event| url.set(event_target_value(&event))/>
-                    <p>"Send the meeting title and action items to a webhook that accepts JSON."</p>
+                    <p>"Send the meeting title and confirmed tasks to a webhook that accepts JSON."</p>
                     <Show when=move || !result.with(String::is_empty)>
                         <p class="error-banner" role="alert">{move || result.get()}</p>
                     </Show>
@@ -313,6 +386,13 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
     let filter = create_rw_signal(String::new());
     let speaker_filter = create_rw_signal(None::<usize>);
     let target = create_rw_signal(None);
+    if let Ok(search) = window().location().search() {
+        if let Some(at) = web_sys::UrlSearchParams::new_with_str(&search).ok()
+            .and_then(|params| params.get("at")).and_then(|at| at.parse::<u64>().ok())
+        {
+            target.set(Some((at, 0)));
+        }
+    }
     let transcript_open = create_rw_signal(false);
     let selected = create_rw_signal(0_usize);
     let fading = create_rw_signal(false);
@@ -378,6 +458,7 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
                                     }
                                 } else {
                                     edit(meeting, toast, |meeting| meeting.title = trimmed.to_owned());
+                                    sync_change(meeting, toast, serde_json::json!({"title":trimmed}));
                                 }
                             }
                             on:keydown=move |event| {
@@ -441,6 +522,10 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
 
         <div class="notes-extras">
             {(!read_only).then(|| view! { <ShareBar meeting=meeting toast=toast/> })}
+            <Show when=move || !read_only && meeting.with(|record| record.as_ref().is_some_and(|record| !record.demo))>
+                <crate::components::copilot::TaskExport meeting=meeting/>
+                <crate::components::copilot::Dubbing meeting=meeting/>
+            </Show>
             <div class="full-transcript paper" id="full-transcript">
                 <button type="button" class="transcript-toggle mono" aria-expanded=move || transcript_open.get().to_string()
                     on:click=move |_| transcript_open.update(|open| *open = !*open)>

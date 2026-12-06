@@ -40,6 +40,7 @@ pub struct Config {
     pub llm: Option<Llm>,
     pub models: Models,
     pub store: StoreMode,
+    pub firebase_auth: Option<(String, String)>,
     pub mock: bool,
     pub force_fallback: bool,
 }
@@ -175,8 +176,11 @@ impl Config {
             },
             _ => bail!("STORE must be memory or firestore"),
         };
+        let firebase_auth = setting("FIREBASE_AUTH_API_KEY")
+            .map(|key| -> Result<_> { Ok((required("FIREBASE_PROJECT_ID")?, key)) })
+            .transpose()?;
         Ok(Self {
-            bind, origins, primary_origin,
+            bind, origins, primary_origin, firebase_auth,
             tunnel_url: setting("TUNNEL_URL").map(|address| url(&address, "TUNNEL_URL", "https")).transpose()?,
             sarvam, llm, store, mock, force_fallback,
             models: Models::from_env(),

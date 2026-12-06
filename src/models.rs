@@ -77,6 +77,17 @@ pub struct ActionItem {
     pub at_ms: u64,
     #[serde(default)]
     pub done: bool,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct MemoryEntity {
+    pub kind: String,
+    pub label: String,
+    #[serde(default)]
+    pub project: String,
+    pub at_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -86,6 +97,8 @@ pub struct Notes {
     pub decisions: Vec<Decision>,
     #[serde(default)]
     pub actions: Vec<ActionItem>,
+    #[serde(default)]
+    pub entities: Vec<MemoryEntity>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -170,9 +183,13 @@ pub fn demo_notes() -> Notes {
             Decision { text: "Use activation and feedback to decide when to expand.".into(), at_ms: 15500 },
         ],
         actions: vec![
-            ActionItem { task: "Send pilot invites and the onboarding checklist.".into(), owner: "Noah".into(), due: "Wednesday".into(), at_ms: 7440, done: false },
-            ActionItem { task: "Draft the pilot feedback form.".into(), owner: "Maya".into(), due: "Thursday".into(), at_ms: 10400, done: false },
-            ActionItem { task: "Schedule the review and bring the first activation numbers.".into(), owner: "Noah".into(), due: "Monday".into(), at_ms: 12950, done: false },
+            ActionItem { task: "Send pilot invites and the onboarding checklist.".into(), owner: "Noah".into(), due: "Wednesday".into(), at_ms: 7440, done: false, confirmed: false },
+            ActionItem { task: "Draft the pilot feedback form.".into(), owner: "Maya".into(), due: "Thursday".into(), at_ms: 10400, done: false, confirmed: false },
+            ActionItem { task: "Schedule the review and bring the first activation numbers.".into(), owner: "Noah".into(), due: "Monday".into(), at_ms: 12950, done: false, confirmed: false },
+        ],
+        entities: vec![
+            MemoryEntity { kind: "project".into(), label: "April pilot".into(), project: String::new(), at_ms: 0 },
+            MemoryEntity { kind: "idea".into(), label: "Open the waitlist after the feedback review".into(), project: "April pilot".into(), at_ms: 15500 },
         ],
     }
 }
