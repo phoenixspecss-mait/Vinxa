@@ -123,6 +123,11 @@ impl Studio {
             self.state.set(RecorderState::Error("Live transcription is waiting for a service connection. You can try the sample meeting now.".into()));
             return;
         };
+        let account = crate::auth::uid();
+        if crate::auth::configured() && account.is_empty() {
+            self.state.set(RecorderState::Error("Sign in to start a private recording.".into()));
+            return;
+        }
         self.online.set(false);
         self.state.set(RecorderState::RequestingPermission);
         let source = self.source.get_untracked();
@@ -132,8 +137,12 @@ impl Studio {
         let stream_frames = staged.clone();
         let audio_session = session.clone();
         let track_session = session.clone();
+        let permission_session = session.clone();
         spawn_local(async move {
-            let capture = Capture::start(source, mix,
+            let capture = Capture::start(
+                source,
+                mix,
+                move || self.session.try_with_value(|active| active == &permission_session) == Some(true),
                 move |bytes| {
                     if self.session.try_with_value(|active| active == &audio_session) != Some(true) {
                         return;
@@ -159,7 +168,7 @@ impl Studio {
                 Ok(capture) => {
                     let message_session = session.clone();
                     let connection_session = session.clone();
-                    let socket = Socket::connect(url, language, source, session,
+                    let socket = Socket::connect(url, language, source, session, account,
                         move |event| {
                             if self.session.try_with_value(|active| active == &message_session) == Some(true) {
                                 self.on_event(event);
@@ -183,6 +192,13 @@ impl Studio {
                 Err(error) => self.state.set(RecorderState::Error(error)),
             }
         });
+    }
+
+    pub fn cancel_permission(self) {
+        if self.state.get_untracked() == RecorderState::RequestingPermission {
+            self.session.set_value(String::new());
+            self.state.set(RecorderState::Idle);
+        }
     }
 
     fn replay(self) {
@@ -233,6 +249,9 @@ impl Studio {
                 });
             }
             ServerEvent::Final { row, lag_ms } => {
+                if state.is_recording() {
+                    crate::components::copilot::presence_line(&self.session.get_value(), &row.id, &row.text, row.at_ms as f64);
+                }
                 let inferred = self.current_elapsed().saturating_sub(row.end_ms.max(row.at_ms));
                 self.lag.set(lag_ms.unwrap_or(inferred.min(99_999) as u32));
                 let id = row.id.clone();
@@ -266,6 +285,7 @@ impl Studio {
                 }
             }
             ServerEvent::Error { message, meeting_id } => {
+                crate::components::copilot::stop_presence();
                 if let Some(id) = meeting_id {
                     self.retry_meeting.set(Some(id));
                     self.socket.update_value(|socket| {
@@ -362,6 +382,7 @@ impl Studio {
     }
 
     pub fn stop(self) {
+        crate::components::copilot::stop_presence();
         if !self.state.get_untracked().is_recording() {
             return;
         }
@@ -461,6 +482,15 @@ impl Studio {
         if let Err(error) = api::save(&meeting) {
             notify(self.toast, &error);
         }
+        if !meeting.demo && !meeting.speakers.is_empty() {
+            let record = meeting.clone();
+            spawn_local(async move {
+                let result = api::review(&record, serde_json::json!({ "speakers":record.speakers })).await;
+                if let Err(error) = result {
+                    if self.toast.try_get_untracked().is_some() { notify(self.toast, &error); }
+                }
+            });
+        }
         self.socket.update_value(|socket| {
             if let Some(socket) = socket.take() {
                 socket.close();
@@ -544,6 +574,8 @@ pub fn App() -> impl IntoView {
         <Router>
             <Routes>
                 <Route path="/" view=Home/>
+                <Route path="/account" view=crate::auth::AccountPage/>
+                <Route path="/memory" view=crate::memory::MemoryPage/>
                 <Route path="/m/:id" view=OwnerRoute/>
                 <Route path="/s/:token" view=SharedRoute/>
                 <Route path="/*any" view=|| view! {

@@ -1,6 +1,8 @@
 pub mod api;
+pub mod auth;
 pub mod boot;
 pub mod config;
+pub mod copilot;
 pub mod models;
 pub mod notes;
 pub mod router;

@@ -61,6 +61,8 @@ pub enum Client {
         session_id: Option<String>,
         #[serde(default)]
         resume_bytes: u64,
+        #[serde(default)]
+        id_token: Option<String>,
     },
     Pause { paused: Option<bool> },
     Stop,
@@ -81,6 +83,19 @@ pub struct Action {
     #[serde(default)]
     pub due: String,
     pub at_ms: u64,
+    #[serde(default)]
+    pub confirmed: bool,
+    #[serde(default)]
+    pub done: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct MemoryEntity {
+    pub kind: String,
+    pub label: String,
+    #[serde(default)]
+    pub project: String,
+    pub at_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -90,6 +105,8 @@ pub struct Notes {
     pub decisions: Vec<Decision>,
     #[serde(default)]
     pub actions: Vec<Action>,
+    #[serde(default)]
+    pub entities: Vec<MemoryEntity>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -138,8 +155,10 @@ pub enum Status { Live, Processing, Ready }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Meeting {
-    #[serde(skip_serializing, default)]
+    #[serde(default)]
     pub id: String,
+    #[serde(default)]
+    pub owner_uid: Option<String>,
     pub title: String,
     pub lang: Lang,
     #[serde(default)]
@@ -158,7 +177,7 @@ pub struct Meeting {
 impl Meeting {
     pub fn new(id: String, lang: Lang, source: Source, provider: String) -> Self {
         Self {
-            id, title: "Untitled meeting".into(), lang, detected_language: None,
+            id, owner_uid: None, title: "Untitled meeting".into(), lang, detected_language: None,
             source, provider, created_at: Utc::now(), ended_at: None, duration_ms: 0,
             status: Status::Live, notes: None, share_token: None, speakers: Vec::new(),
         }

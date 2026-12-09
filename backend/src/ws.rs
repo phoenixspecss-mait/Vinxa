@@ -37,7 +37,7 @@ struct Handle {
 }
 
 pub struct Rooms {
-    members: Mutex<HashMap<String, Handle>>,
+    members: Mutex<HashMap<(Option<String>, String), Handle>>,
     capacity: Arc<Semaphore>,
 }
 
@@ -63,6 +63,9 @@ pub async fn upgrade(State(app): State<App>, Query(query): Query<Options>, heade
     }
     if query.meeting.as_deref().is_some_and(|id| !models::valid_id(id)) {
         return (StatusCode::BAD_REQUEST, "Invalid meeting ID").into_response();
+    }
+    if app.auth.is_some() && query.meeting.is_some() {
+        return (StatusCode::BAD_REQUEST, "Use the signed-in session ID to reconnect").into_response();
     }
     ws.max_message_size(16 * 1024).max_frame_size(16 * 1024)
         .on_upgrade(move |socket| connection(socket, app, query.meeting))
@@ -100,16 +103,27 @@ async fn connection(socket: WebSocket, app: App, requested: Option<String>) {
                         if !matches!(time::timeout(Duration::from_secs(5), sink.flush()).await, Ok(Ok(()))) { break; }
                     }
                     Some(Ok(Message::Text(text))) => match serde_json::from_str::<Client>(&text) {
-                        Ok(Client::Start { lang, source, session_id, resume_bytes }) => {
+                        Ok(Client::Start { lang, source, session_id, resume_bytes, id_token }) => {
                             if handle.as_ref().is_some_and(|room| !room.done.load(Ordering::Acquire)) {
                                 let _ = sender.send(error("meeting_active", "Stop this meeting before starting another one."));
                                 continue;
                             }
+                            let owner = if let Some(auth) = &app.auth {
+                                let uid = match id_token {
+                                    Some(token) => auth.verify(&token).await,
+                                    None => None,
+                                };
+                                let Some(uid) = uid else {
+                                    let _ = sender.send(error("sign_in_required", "Sign in again before recording."));
+                                    continue;
+                                };
+                                Some(uid)
+                            } else { None };
                             let peer = Peer { id: client_id, compat: session_id.is_some(), tx: sender.clone() };
                             let requested = first.then(|| requested.clone()).flatten();
                             let key = if first { session_id } else { None };
                             first = false;
-                            match app.rooms.open(&app, requested, key, lang, source).await {
+                            match app.rooms.open(&app, requested, key, lang, source, owner).await {
                                 Ok(room) => {
                                     if let Some(old) = handle.replace(room.clone()) {
                                         let _ = old.tx.try_send(Command::Detach(client_id));
@@ -158,7 +172,7 @@ async fn connection(socket: WebSocket, app: App, requested: Option<String>) {
 }
 
 impl Rooms {
-    async fn open(&self, app: &App, requested: Option<String>, client_key: Option<String>, lang: Lang, source: Source) -> Result<Handle> {
+    async fn open(&self, app: &App, requested: Option<String>, client_key: Option<String>, lang: Lang, source: Source, owner: Option<String>) -> Result<Handle> {
         if client_key.as_ref().is_some_and(|value| !models::valid_id(value)) {
             return Err(anyhow!("Invalid reconnect ID"));
         }
@@ -167,6 +181,7 @@ impl Rooms {
             (_, Some(id)) => format!("client:{id}"),
             _ => models::id(),
         };
+        let key = (owner.clone(), key);
         let permit;
         let handle;
         let receiver;
@@ -186,7 +201,7 @@ impl Rooms {
             receiver = rx;
             members.insert(key.clone(), handle.clone());
         }
-        let room = Room::new(app, requested.unwrap_or_else(models::id), lang, source);
+        let room = Room::new(app, requested.unwrap_or_else(models::id), lang, source, owner);
         let app = app.clone();
         let identity = handle.clone();
         tokio::spawn(async move {
@@ -222,9 +237,10 @@ struct Room {
 }
 
 impl Room {
-    fn new(app: &App, id: String, lang: Lang, source: Source) -> Self {
+    fn new(app: &App, id: String, lang: Lang, source: Source, owner: Option<String>) -> Self {
         let sink = store::writer(app.store.clone(), id.clone());
-        let meeting = Meeting::new(id, lang, source, "connecting".into());
+        let mut meeting = Meeting::new(id, lang, source, "connecting".into());
+        meeting.owner_uid = owner;
         let _ = sink.send(Write::Create(Box::new(meeting.clone())));
         Self {
             meeting, sample_clock: 0, paused: false, peer: None, disconnected_at: Some(Instant::now()),
@@ -386,6 +402,7 @@ impl Room {
                                 Ok(notes) => {
                                     let payload = json!({
                                         "type":"notes", "summary":notes.summary, "decisions":notes.decisions, "actions":notes.actions,
+                                        "entities":notes.entities,
                                         "meeting_id":self.meeting.id, "title":self.meeting.title, "language":self.meeting.language(),
                                     });
                                     self.meeting.notes = Some(notes);

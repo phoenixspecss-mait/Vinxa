@@ -28,3 +28,7 @@ tar -xzf "${build_tools}/${trunk_archive}" -C "$build_tools"
 
 "${build_tools}/trunk" build --release
 cp -R font-licenses dist/font-licenses
+
+if [[ "${VERCEL_ENV:-}" == "preview" ]]; then
+  cargo test --manifest-path backend/Cargo.toml --no-default-features --test mock_contract
+fi

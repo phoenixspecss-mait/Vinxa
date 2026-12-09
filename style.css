@@ -111,6 +111,7 @@ img, svg { display: block; }
 .nav-links .icon { width: 13px; }
 .past-link { padding: 0 clamp(12px, 2.3vw, 35px); border-left: 1px solid var(--rule); display: flex; align-items: center; gap: 9px; white-space: nowrap; font-size: .85rem; }
 .nav-right { border-left: 1px solid var(--rule); gap: clamp(12px, 1.8vw, 28px); padding-left: clamp(12px, 1.55vw, 26px); }
+.nav-account { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; font-weight: 650; white-space: nowrap; }
 .shared-nav { display: flex; align-items: center; justify-content: flex-end; grid-column: 2 / -1; }
 .status-chip {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-transform: uppercase;
@@ -388,6 +389,49 @@ kbd { font: 500 .7rem var(--mono); padding: 1px 5px; border: 1px solid var(--rul
 .action-meta .time-chip { margin-top: 0; }
 .webhook-button { min-height: 32px; font-size: .76rem; }
 .notes-extras { display: grid; gap: .8rem; width: min(760px, 100%); margin-top: clamp(20px, 4vh, 48px); }
+
+.copilot-page { width: min(1200px, 100%); margin: 0 auto; padding: clamp(1.5rem, 5vw, 4rem); }
+.copilot-page h1 { margin: 1.2rem 0; font-size: clamp(2rem, 6vw, 4rem); line-height: 1.05; }
+.account-page { max-width: 38rem; }
+.account-card { display: grid; gap: 1rem; padding: clamp(1.25rem, 4vw, 2rem); margin-top: 1.5rem; }
+.account-card h1, .account-card p { margin: 0; }
+.account-card h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.account-modes { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; padding: .25rem; border: 1px solid #d0c9bf; border-radius: .5rem; }
+.account-modes button { min-height: 2.75rem; padding: .4rem; border: 0; border-radius: .3rem; background: transparent; }
+.account-modes button[aria-pressed="true"] { background: #22211e; color: #fff; }
+.account-status:empty, .copilot-status:empty, .past-list p:empty { display: none; }
+.copilot-panel { padding: 1rem; margin-top: .6rem; }
+.copilot-panel summary { cursor: pointer; font-weight: 660; padding: .3rem 0; }
+.copilot-panel[open] summary { margin-bottom: .75rem; }
+.copilot-panel audio { display: block; width: 100%; margin: .7rem 0; }
+.copilot-form { display: grid; gap: .75rem; }
+.copilot-form label, .copilot-fields label { display: grid; gap: .3rem; min-width: 0; font-weight: 600; }
+.copilot-form input:not([type="checkbox"]), .copilot-form select, .copilot-fields input, .copilot-fields select {
+  display: block; width: 100%; min-width: 0; min-height: 2.65rem; border: 1px solid #b9b1a5;
+  border-radius: .25rem; background: #fffdf7; color: #272521; padding: .45rem .65rem; font: inherit;
+}
+.copilot-form input[type="file"] { font-size: .86rem; }
+.copilot-form button[type="submit"] { justify-self: start; }
+.copilot-form .inline-check { display: flex; align-items: center; gap: .5rem; }
+.copilot-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; gap: .7rem; }
+.copilot-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.copilot-help, .copilot-status, .copilot-alerts { font-size: .9rem; line-height: 1.45; }
+.copilot-alerts { max-height: 15rem; overflow: auto; }
+.task-review { grid-column: 1 / -1; padding: .75rem; border: 1px solid #d0c9bf; margin-top: .4rem; }
+.graph-controls { max-width: 37rem; }
+.memory-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); gap: 1rem; align-items: start; }
+.memory-diagram { overflow: auto; background: #292926; color: #f7f4ee; }
+.memory-diagram p, .memory-detail { padding: 1rem; }
+.memory-diagram svg { display: block; width: 100%; min-width: 475px; height: auto; }
+.memory-diagram line { stroke: #a5a39b; stroke-opacity: .5; stroke-width: 1.4; }
+.memory-diagram g { cursor: pointer; }
+.memory-diagram circle { stroke: #f6eee0; stroke-width: 1; }
+.memory-diagram text { fill: white; font: 600 9px system-ui, sans-serif; pointer-events: none; paint-order: stroke; stroke: #24231f; stroke-width: .8px; }
+.memory-detail h2 { margin: .25rem 0; font-size: 1.3rem; line-height: 1.25; overflow-wrap: anywhere; }
+.memory-detail h3 { margin: 1rem 0 .3rem; }
+.memory-detail ul { padding: 0; margin: .5rem 0; list-style: none; max-height: 27rem; overflow: auto; }
+.memory-detail button, .memory-detail a { text-align: left; white-space: normal; overflow-wrap: anywhere; min-height: 2.4rem; }
+@media (max-width: 740px) { .memory-grid { grid-template-columns: 1fr; } }
 .share-bar {
   display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; background: var(--surface); border-block: 1px solid var(--boundary); padding: 8px 0;
 }
@@ -453,7 +497,7 @@ kbd { font: 500 .7rem var(--mono); padding: 1px 5px; border: 1px solid var(--rul
 .page-footer .brand-mark { transform: scale(.72); margin-right: -3px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .nav-links button:hover, .past-link:hover, .announcement a:hover, .text-button:hover, .scroll-link:hover, .rail-menu:hover { color: #9d283d; }
+  .nav-links button:hover, .past-link:hover, .nav-account:hover, .announcement a:hover, .text-button:hover, .scroll-link:hover, .rail-menu:hover { color: #9d283d; }
   .secondary-button:hover, .notes-arrows button:hover, .transcript-toggle:hover, .time-chip:hover, .prompt-chip:hover { background: #e8e1d5; }
   .dark-button:hover { background: #35302b; }
   .flag-button { opacity: 0; }
@@ -512,6 +556,8 @@ kbd { font: 500 .7rem var(--mono); padding: 1px 5px; border: 1px solid var(--rul
 @media (max-width: 470px) {
   .announcement { font-size: .68rem; }
   .announcement-close { right: 0; }
+  .nav-record { padding-inline: .55rem; }
+  .nav-record .pair-dots { display: none; }
   .prompt-text { font-size: .68rem; }
   .hero-copy h1 { font-size: clamp(50px, 12.6vw, 70px); }
   .source-tile { justify-content: start; gap: 5px; padding: 10px 6px; }

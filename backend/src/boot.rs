@@ -9,6 +9,7 @@ pub async fn run(config: Config) -> Result<()> {
         SttRouter::load(&config),
     )?;
     let notes = NotesService::new(config.llm.clone())?;
+    let copilot = crate::copilot::Copilot::new(config.sarvam.as_ref().map(|sarvam| sarvam.key.clone()))?;
     tracing::info!(
         models = if config.mock { "mock mode" } else { "Sherpa models loaded and warmed" },
         database = match config.store { StoreMode::Memory => "memory ready", StoreMode::Firestore { .. } => "Firestore reachable" },
@@ -17,8 +18,9 @@ pub async fn run(config: Config) -> Result<()> {
         "boot checklist"
     );
     let ready = Arc::new(AtomicBool::new(config.tunnel_url.is_none()));
+    let auth = config.firebase_auth.map(|(project, key)| crate::auth::Auth::new(project, key)).transpose()?;
     let app = App {
-        store, stt, notes, rooms: Default::default(), origins: Arc::new(config.origins),
+        store, stt, notes, copilot, auth, edits: Default::default(), rooms: Default::default(), origins: Arc::new(config.origins),
         primary_origin: config.primary_origin, ready: ready.clone(),
     };
     let listener = TcpListener::bind(config.bind).await.with_context(|| format!("Could not bind {}", config.bind))?;

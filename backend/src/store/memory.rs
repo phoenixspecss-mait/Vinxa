@@ -27,6 +27,16 @@ impl Store for Memory {
         Ok(self.0.read().await.meetings.get(id).map(|entry| entry.meeting.clone()))
     }
 
+    async fn list(&self, owner: &str) -> Result<Vec<Meeting>> {
+        let data = self.0.read().await;
+        let mut meetings = data.meetings.values()
+            .filter(|entry| entry.meeting.owner_uid.as_deref() == Some(owner))
+            .map(|entry| entry.meeting.clone())
+            .collect::<Vec<_>>();
+        meetings.sort_by_key(|meeting| std::cmp::Reverse(meeting.created_at));
+        Ok(meetings)
+    }
+
     async fn meeting(&self, id: &str) -> Result<Option<CompleteMeeting>> {
         let data = self.0.read().await;
         let Some(entry) = data.meetings.get(id) else { return Ok(None) };

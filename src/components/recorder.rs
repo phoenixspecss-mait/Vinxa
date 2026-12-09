@@ -188,11 +188,17 @@ pub fn RecorderSection() -> impl IntoView {
                                     </button>
                                 </Show>
                                 <RecordButton studio=studio/>
+                                <Show when=move || studio.state.get() == RecorderState::RequestingPermission>
+                                    <button type="button" class="text-button" on:click=move |_| studio.cancel_permission()>
+                                        "Cancel recording setup"
+                                    </button>
+                                </Show>
                                 <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
                                     <button type="button" class="text-button" on:click=move |_| studio.start(true)>
                                         "Try a sample meeting" <Arrow/>
                                     </button>
                                 </Show>
+                                <a class="text-button" href="/account">"Account" <Arrow/></a>
                             </div>
                             {move || studio.backup.get().map(|backup| view! {
                                 <a class="text-button backup-link" href=backup.url download=backup.filename>"Download audio backup" <Arrow direction="down"/></a>
@@ -238,6 +244,7 @@ pub fn RecorderSection() -> impl IntoView {
                         </Show>
                     </div>
                 </Show>
+                <crate::components::copilot::PresenceControls/>
                 <div class="section-foot" aria-hidden="true"><span></span></div>
             </div>
         </section>
