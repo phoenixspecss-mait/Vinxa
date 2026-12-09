@@ -6,6 +6,8 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/account", "destination": "/index.html" },
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/demo", "destination": "/index.html" },
     { "source": "/memory", "destination": "/index.html" },
     { "source": "/m/:id", "destination": "/index.html" },
     { "source": "/s/:token", "destination": "/index.html" }

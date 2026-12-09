@@ -18,11 +18,6 @@ pub fn websocket_url() -> Option<String> {
     WS.filter(|value| value.starts_with("wss://") || value.starts_with("ws://localhost:")).map(str::to_owned)
 }
 
-pub fn query_mock() -> bool {
-    let query = leptos::window().location().search().unwrap_or_default();
-    web_sys::UrlSearchParams::new_with_str(&query).ok().and_then(|params| params.get("mock")).as_deref() == Some("1")
-}
-
 pub fn local<T: for<'de> Deserialize<'de>>(key: &str) -> Option<T> {
     let storage = leptos::window().local_storage().ok().flatten()?;
     serde_json::from_str(&storage.get_item(key).ok().flatten()?).ok()
@@ -73,7 +68,11 @@ pub async fn saved_history() -> Result<Vec<Meeting>, String> {
     if !crate::auth::configured() {
         return Ok(history());
     }
-    check(owned(Request::get(&endpoint("/api/meetings"))).await?.send().await)
+    let result = owned(Request::get(&endpoint("/api/meetings"))).await?.send().await;
+    if result.as_ref().is_ok_and(|response| response.status() == 404) {
+        return Err("Synced meeting history is unavailable on this deployment.".into());
+    }
+    check(result)
         .await?.json().await.map_err(|_| "Your meeting history could not be read.".into())
 }
 

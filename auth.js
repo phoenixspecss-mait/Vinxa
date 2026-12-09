@@ -20,9 +20,11 @@ export function currentUserId() {
   return activeAuth?.currentUser?.uid ?? '';
 }
 
-export async function currentUserLabel() {
-  const { auth } = await connection;
-  return auth.currentUser?.displayName || auth.currentUser?.email || '';
+export async function observeAccount(onChange) {
+  const { auth, methods } = await connection;
+  return methods.onAuthStateChanged(auth, (user) => {
+    onChange(user?.uid ?? '', user?.displayName || user?.email || '');
+  });
 }
 
 export async function idToken(expectedUser) {

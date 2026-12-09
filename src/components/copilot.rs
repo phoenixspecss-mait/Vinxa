@@ -38,7 +38,7 @@ pub fn PresenceControls() -> impl IntoView {
     });
     on_cleanup(|| close_presence());
     view! {
-        <div node_ref=root>
+        <div node_ref=root id="alerts">
             <details class="copilot-panel paper" data-presence="">
                 <summary>"Meeting presence and alerts"</summary>
                 <form class="copilot-form" on:submit=|event| event.prevent_default()>
@@ -162,7 +162,7 @@ pub fn TaskExport(meeting: RwSignal<Option<Meeting>>) -> impl IntoView {
 }
 
 #[component]
-pub fn Dubbing(meeting: RwSignal<Option<Meeting>>) -> impl IntoView {
+pub fn Dubbing(meeting: RwSignal<Option<Meeting>>, #[prop(default = false)] expanded: bool) -> impl IntoView {
     let language = create_rw_signal("hi-IN".to_owned());
     let progress = create_rw_signal(String::new());
     let output = create_rw_signal(String::new());
@@ -209,7 +209,7 @@ pub fn Dubbing(meeting: RwSignal<Option<Meeting>>) -> impl IntoView {
         });
     };
     view! {
-        <details class="copilot-panel paper">
+        <details class="copilot-panel paper" id="meeting-dub" open=expanded>
             <summary>"Dub the meeting"</summary>
             <p class="copilot-help">"Translate the full transcript and create a downloadable recording with a synthetic narrator."</p>
             <div class="copilot-fields">

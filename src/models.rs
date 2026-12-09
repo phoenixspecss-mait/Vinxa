@@ -19,14 +19,6 @@ impl RecorderState {
         matches!(self, Self::Live | Self::Paused)
     }
 
-    pub fn robot_mode(&self) -> &'static str {
-        match self {
-            Self::Live => "listening",
-            Self::Processing => "processing",
-            Self::Ready => "quote",
-            _ => "idle",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

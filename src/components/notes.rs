@@ -75,15 +75,21 @@ fn ActionItemRow(
     toast: RwSignal<String>,
     target: Target,
     read_only: bool,
+    primary: bool,
 ) -> impl IntoView {
     let action = create_memo(move |_| meeting.with(|meeting| meeting.as_ref().and_then(|meeting| meeting.notes.actions.get(index).cloned())));
-    let reviewing = create_rw_signal(false);
-    let owner = create_rw_signal(String::new());
-    let due = create_rw_signal(String::new());
+    let selected = primary && !read_only && window().location().search().ok()
+        .and_then(|query| web_sys::UrlSearchParams::new_with_str(&query).ok())
+        .is_some_and(|params| params.get("tool").as_deref() == Some("tasks")
+            && params.get("task").and_then(|value| value.parse().ok()) == Some(index));
+    let initial = action.get_untracked().filter(|_| selected);
+    let reviewing = create_rw_signal(selected);
+    let owner = create_rw_signal(initial.as_ref().map(|action| action.owner.clone()).unwrap_or_default());
+    let due = create_rw_signal(initial.map(|action| action.due).unwrap_or_default());
     let busy = create_rw_signal(false);
     let feedback = create_rw_signal(String::new());
     view! {
-        <li class:complete=move || action.with(|action| action.as_ref().is_some_and(|action| action.done))>
+        <li id=primary.then(|| format!("action-{index}")) class:complete=move || action.with(|action| action.as_ref().is_some_and(|action| action.done))>
             <input type="checkbox" disabled=read_only
                 aria-label=move || format!("Mark {} complete", action.with(|item| item.as_ref().map(|item| item.task.clone()).unwrap_or_default()))
                 prop:checked=move || action.with(|action| action.as_ref().is_some_and(|action| action.done))
@@ -166,7 +172,7 @@ fn ActionItemRow(
 }
 
 #[component]
-fn ActionItems(meeting: MeetingSignal, toast: RwSignal<String>, target: Target, read_only: bool) -> impl IntoView {
+fn ActionItems(meeting: MeetingSignal, toast: RwSignal<String>, target: Target, read_only: bool, #[prop(default = false)] primary: bool) -> impl IntoView {
     let count = move || meeting.with(|meeting| meeting.as_ref().map_or(0, |meeting| meeting.notes.actions.len()));
     view! {
         <Show when=move || count() == 0>
@@ -174,7 +180,7 @@ fn ActionItems(meeting: MeetingSignal, toast: RwSignal<String>, target: Target, 
         </Show>
         <ul class="notes-list actions">
             <For each=move || 0..count() key=|index| *index children=move |index| view! {
-                <ActionItemRow index=index meeting=meeting toast=toast target=target read_only=read_only/>
+                <ActionItemRow index=index meeting=meeting toast=toast target=target read_only=read_only primary=primary/>
             }/>
         </ul>
     }
@@ -385,15 +391,22 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
     let title = move || meeting.with(|meeting| meeting.as_ref().map(|meeting| meeting.title.clone()).unwrap_or_default());
     let filter = create_rw_signal(String::new());
     let speaker_filter = create_rw_signal(None::<usize>);
-    let target = create_rw_signal(None);
-    if let Ok(search) = window().location().search() {
-        if let Some(at) = web_sys::UrlSearchParams::new_with_str(&search).ok()
-            .and_then(|params| params.get("at")).and_then(|at| at.parse::<u64>().ok())
-        {
-            target.set(Some((at, 0)));
-        }
+    let params = window().location().search().ok().and_then(|search| web_sys::UrlSearchParams::new_with_str(&search).ok());
+    let tool = params.as_ref().and_then(|params| params.get("tool"));
+    let at = params.as_ref().and_then(|params| params.get("at")).and_then(|at| at.parse::<u64>().ok());
+    let task = params.as_ref().and_then(|params| params.get("task")).and_then(|index| index.parse::<usize>().ok());
+    let target = create_rw_signal(at.map(|at| (at, 0)));
+    let transcript_open = create_rw_signal(tool.as_deref() == Some("transcript"));
+    let open_dub = !read_only && tool.as_deref() == Some("dub");
+    let destination = match tool.as_deref() {
+        Some("transcript") => Some("full-transcript".to_owned()),
+        Some("tasks") if !read_only => Some(task.map_or_else(|| "action-items".into(), |index| format!("action-{index}"))),
+        Some("dub") if open_dub => Some("meeting-dub".to_owned()),
+        _ => None,
+    };
+    if let Some(id) = destination {
+        request_animation_frame(move || scroll_to(&id, false));
     }
-    let transcript_open = create_rw_signal(false);
     let selected = create_rw_signal(0_usize);
     let fading = create_rw_signal(false);
     let speaker_ids = create_memo(move |_| {
@@ -513,8 +526,8 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
                 <div class="notes-detail-group">
                     <h3 class="eyebrow">"DECISIONS"</h3><Decisions meeting=meeting target=target/>
                 </div>
-                <div class="notes-detail-group">
-                    <h3 class="eyebrow">"ACTION ITEMS"</h3><ActionItems meeting=meeting toast=toast target=target read_only=read_only/>
+                <div class="notes-detail-group" id="action-items">
+                    <h3 class="eyebrow">"ACTION ITEMS"</h3><ActionItems meeting=meeting toast=toast target=target read_only=read_only primary=true/>
                     {(!read_only).then(|| view! { <Webhook meeting=meeting toast=toast/> })}
                 </div>
             </aside>
@@ -524,7 +537,7 @@ fn MeetingNotes(meeting: MeetingSignal, toast: RwSignal<String>, read_only: bool
             {(!read_only).then(|| view! { <ShareBar meeting=meeting toast=toast/> })}
             <Show when=move || !read_only && meeting.with(|record| record.as_ref().is_some_and(|record| !record.demo))>
                 <crate::components::copilot::TaskExport meeting=meeting/>
-                <crate::components::copilot::Dubbing meeting=meeting/>
+                <crate::components::copilot::Dubbing meeting=meeting expanded=open_dub/>
             </Show>
             <div class="full-transcript paper" id="full-transcript">
                 <button type="button" class="transcript-toggle mono" aria-expanded=move || transcript_open.get().to_string()

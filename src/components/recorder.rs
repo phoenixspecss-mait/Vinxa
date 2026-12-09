@@ -164,18 +164,16 @@ pub fn RecorderSection() -> impl IntoView {
     view! {
         <section id="recorder" class="page-section recorder" aria-labelledby="recorder-heading">
             <div class="section-inner">
-                <header class="section-strip rv">
-                    <div class="section-label mono"><span class="bracket-number">"02"</span>" RECORDER"</div>
+                <header class="workspace-section-heading">
+                    <h2 id="recorder-heading">"Meeting recorder"</h2>
                     <Show when=move || studio.demo.get()>
                         <span class="demo-chip mono"><i></i>"DEMO MODE"</span>
                     </Show>
                 </header>
-                <h2 class="sr-only" id="recorder-heading">"Meeting recorder"</h2>
                 <Show when=move || !active() && !processing()>
                     <div class="recorder-idle rv" data-revealed="">
                         <SourcePicker studio=studio/>
                         <div class="recorder-start">
-                            <h3><span class="headline-box clipped">"Your Gateway"</span><br/>"To Instant Notes"</h3>
                             {move || match studio.state.get() {
                                 RecorderState::Error(error) => view! { <p class="error-banner" role="alert">{error}</p> }.into_view(),
                                 _ => ().into_view(),
@@ -193,12 +191,6 @@ pub fn RecorderSection() -> impl IntoView {
                                         "Cancel recording setup"
                                     </button>
                                 </Show>
-                                <Show when=move || !studio.demo.get() && studio.state.get() != RecorderState::RequestingPermission>
-                                    <button type="button" class="text-button" on:click=move |_| studio.start(true)>
-                                        "Try a sample meeting" <Arrow/>
-                                    </button>
-                                </Show>
-                                <a class="text-button" href="/account">"Account" <Arrow/></a>
                             </div>
                             {move || studio.backup.get().map(|backup| view! {
                                 <a class="text-button backup-link" href=backup.url download=backup.filename>"Download audio backup" <Arrow direction="down"/></a>
@@ -244,8 +236,6 @@ pub fn RecorderSection() -> impl IntoView {
                         </Show>
                     </div>
                 </Show>
-                <crate::components::copilot::PresenceControls/>
-                <div class="section-foot" aria-hidden="true"><span></span></div>
             </div>
         </section>
     }

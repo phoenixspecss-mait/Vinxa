@@ -1,4 +1,4 @@
-use crate::{app::reduced_motion, components::chrome::{navigate, Arrow}};
+use crate::{app::reduced_motion, auth::START_RECORDING, components::chrome::Arrow};
 use gloo_timers::callback::Interval;
 use leptos::*;
 
@@ -65,11 +65,9 @@ pub fn IntroSection() -> impl IntoView {
                     <h1 id="hero-heading"><span class="headline-box clipped">"Notes"</span><br/><span class="headline-box">"Instantly"</span></h1>
                     <p class="hero-tagline">"Open a link. Hit record. Share the notes."</p>
                 </div>
-                <div class="intro-bottom rv">
-                    <a class="scroll-link mono" href="#recorder" on:click=move |event| navigate(event, "recorder", true)>
-                        <span class="scroll-icon"><Arrow direction="down"/></span>"SCROLL"
-                    </a>
-                    <span class="hero-index mono" aria-hidden="true">"01 / INTRO"</span>
+                <div class="intro-bottom intro-actions rv">
+                    <a class="dark-button start-button" href=START_RECORDING>"Get started"<Arrow direction="right"/></a>
+                    <a class="text-button" href="/demo">"Try a sample meeting"</a>
                 </div>
             </div>
         </section>

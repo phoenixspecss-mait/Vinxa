@@ -1,7 +1,6 @@
-use crate::{api, auth, models::{self, Meeting}};
+use crate::models::{self, Meeting};
 use leptos::*;
 use std::collections::{BTreeMap, BTreeSet};
-use wasm_bindgen_futures::spawn_local;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Evidence {
@@ -113,22 +112,10 @@ fn source_link(item: Evidence) -> impl IntoView {
 }
 
 #[component]
-pub fn MemoryPage() -> impl IntoView {
-    let meetings = create_rw_signal(Vec::<Meeting>::new());
+pub fn MemoryGraph(meetings: Signal<Vec<Meeting>>) -> impl IntoView {
     let query = create_rw_signal(String::new());
     let kind = create_rw_signal(String::new());
     let focus = create_rw_signal(None::<usize>);
-    let state = create_rw_signal("Loading saved meetings…".to_owned());
-    spawn_local(async move {
-        match api::saved_history().await {
-            Ok(mut records) => {
-                if !auth::configured() && records.is_empty() { records.push(models::demo_meeting()); }
-                let _ = meetings.try_set(records);
-                let _ = state.try_set(String::new());
-            }
-            Err(error) => { let _ = state.try_set(error); }
-        }
-    });
     let graph = create_memo(move |_| {
         std::rc::Rc::new(Graph::from_meetings(&meetings.get()))
     });
@@ -143,13 +130,7 @@ pub fn MemoryPage() -> impl IntoView {
         }).collect::<Vec<_>>()
     };
     view! {
-        <main class="copilot-page memory-page" id="main-content">
-            <div class="copilot-buttons">
-                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>"RECAP"</a>
-                <a class="text-button" href="/#recorder">"Recorder"</a>
-                {auth::configured().then(|| view! { <a class="text-button" href="/account">"Account"</a> })}
-            </div>
-            <h1>"Conversation memory"</h1>
+        <div class="memory-graph">
             <div class="copilot-fields graph-controls">
                 <label>"Search memory"<input type="search" on:input=move |event| { query.set(event_target_value(&event)); focus.set(None); }/></label>
                 <label>"Node type"<select on:change=move |event| { kind.set(event_target_value(&event)); focus.set(None); }>
@@ -159,7 +140,6 @@ pub fn MemoryPage() -> impl IntoView {
                     }).collect_view()}
                 </select></label>
             </div>
-            <p role="status">{move || state.get()}</p>
             <div class="memory-grid">
                 <div class="paper memory-diagram">
                     {move || {
@@ -234,6 +214,6 @@ pub fn MemoryPage() -> impl IntoView {
                     }}
                 </section>
             </div>
-        </main>
+        </div>
     }
 }

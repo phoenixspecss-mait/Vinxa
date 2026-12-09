@@ -1,12 +1,14 @@
 use crate::api;
+use crate::auth::{self, RequireAccount};
 use crate::audio::{AudioBackup, Capture};
-use crate::components::{chrome::{Chrome, Rail, Toast}, intro::IntroSection, notes::NotesSection, recorder::RecorderSection};
+use crate::components::{chrome::{Chrome, Toast}, copilot::PresenceControls, intro::IntroSection, notes::NotesSection, recorder::RecorderSection};
+use crate::dashboard::DashboardContent;
 use crate::models::{self, Highlight, Meeting, Notes, RecorderState, Source, Utterance, SCRIPT};
 use crate::robot::{self, RobotCanvas};
 use crate::ws::{ServerEvent, Socket};
 use gloo_timers::{callback::Interval, future::TimeoutFuture};
 use leptos::*;
-use leptos_router::{use_params_map, Route, Router, Routes};
+use leptos_router::{use_params_map, use_query_map, Redirect, Route, Router, Routes};
 use std::{collections::HashMap, time::Duration};
 use wasm_bindgen::{closure::Closure, JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
@@ -43,13 +45,13 @@ pub struct Studio {
 }
 
 impl Studio {
-    fn new(toast: RwSignal<String>) -> Self {
+    fn new(toast: RwSignal<String>, sample: bool) -> Self {
         Self {
             state: create_rw_signal(RecorderState::Idle),
             source: create_rw_signal(Source::Mic),
             mix: create_rw_signal(false),
             language: create_rw_signal("auto".into()),
-            demo: create_rw_signal(api::query_mock()),
+            demo: create_rw_signal(sample),
             finals: create_rw_signal(Vec::new()),
             partials: create_rw_signal(HashMap::new()),
             speakers: create_rw_signal(HashMap::new()),
@@ -570,12 +572,15 @@ fn install_reveals() {
 
 #[component]
 pub fn App() -> impl IntoView {
+    auth::provide_session();
     view! {
         <Router>
             <Routes>
                 <Route path="/" view=Home/>
                 <Route path="/account" view=crate::auth::AccountPage/>
-                <Route path="/memory" view=crate::memory::MemoryPage/>
+                <Route path="/dashboard" view=DashboardRoute/>
+                <Route path="/demo" view=DemoRoute/>
+                <Route path="/memory" view=|| view! { <Redirect path="/dashboard#memory"/> }/>
                 <Route path="/m/:id" view=OwnerRoute/>
                 <Route path="/s/:token" view=SharedRoute/>
                 <Route path="/*any" view=|| view! {
@@ -588,29 +593,50 @@ pub fn App() -> impl IntoView {
 
 #[component]
 fn Home() -> impl IntoView {
+    let query = use_query_map();
+    view! {
+        {move || if query.with(|query| query.get("mock").is_some_and(|value| value == "1")) {
+            view! { <Redirect path="/demo#recorder"/> }.into_view()
+        } else {
+            view! { <Landing/> }.into_view()
+        }}
+    }
+}
+
+#[component]
+fn Landing() -> impl IntoView {
+    install_reveals();
+    view! {
+        <RobotCanvas mode=Signal::derive(|| "idle")/>
+        <div class="guides" aria-hidden="true"><i></i><i></i><i></i></div>
+        <Chrome landing=true/>
+        <main id="main-content"><IntroSection/></main>
+        <Footer/>
+    }
+}
+
+#[component]
+fn DashboardRoute() -> impl IntoView {
+    view! { <RequireAccount><Workspace sample=false/></RequireAccount> }
+}
+
+#[component]
+fn DemoRoute() -> impl IntoView {
+    view! { <Workspace sample=true/> }
+}
+
+#[component]
+fn Workspace(sample: bool) -> impl IntoView {
     let toast = create_rw_signal(String::new());
-    let studio = Studio::new(toast);
+    let studio = Studio::new(toast, sample);
     provide_context(studio);
 
-    let section = create_rw_signal(0_usize);
-    let scroll_top = create_rw_signal(0.0);
-    let scrolled = move || {
-        let y = window().scroll_y().unwrap_or(0.0);
-        scroll_top.set(y);
-        let threshold = robot::viewport_height() * 0.52;
-        let active = ["intro", "recorder", "notes"].iter().enumerate().rev()
-            .find(|(_, id)| document().get_element_by_id(id).is_some_and(|node| node.get_bounding_client_rect().top() <= threshold))
-            .map_or(0, |(index, _)| index);
-        section.set(active);
-    };
-    let scroll = window_event_listener(ev::scroll, move |_| scrolled());
-    request_animation_frame(move || {
+    request_animation_frame(|| {
         if let Ok(hash) = window().location().hash() {
             if let Some(id) = hash.strip_prefix('#') {
                 scroll_to(id, false);
             }
         }
-        scrolled();
     });
     let keypress = window_event_listener(ev::keydown, move |event| {
         let editing = event.target().and_then(|target| target.dyn_into::<web_sys::Element>().ok())
@@ -628,7 +654,6 @@ fn Home() -> impl IntoView {
         }
     });
     on_cleanup(move || {
-        scroll.remove();
         keypress.remove();
         drop(ticker);
         studio.replay_timer.update_value(|timer| *timer = None);
@@ -638,25 +663,36 @@ fn Home() -> impl IntoView {
             let _ = web_sys::Url::revoke_object_url(&backup.url);
         }
     });
-    install_reveals();
-
-    let mode = Signal::derive(move || {
-        let state = studio.state.get();
-        if section.get() == 0 { "idle" } else { state.robot_mode() }
-    });
-
     view! {
-        <RobotCanvas mode=mode/>
-        <div class="guides" aria-hidden="true"><i></i><i></i><i></i></div>
-        <Chrome state=studio.state elapsed=studio.elapsed scroll_top=scroll_top home=true read_only=false/>
-        <Rail section=section/>
-        <main id="main-content">
-            <IntroSection/>
-            <RecorderSection/>
-            <NotesSection meeting=studio.meeting toast=toast read_only=false/>
-        </main>
-        <Footer/>
-        <Toast message=toast/>
+        <div class="workspace">
+            <a class="skip-link" href="#main-content">"Skip to content"</a>
+            <header class="workspace-top">
+                <a class="brand" href="/" aria-label="RECAP home"><span class="brand-mark" aria-hidden="true"></span>"RECAP"</a>
+                <a class="nav-account" href=auth::SIGN_IN>{if sample { "Sign in" } else { "Account" }}</a>
+            </header>
+            <div class="workspace-layout">
+                <nav class="workspace-navigation" aria-label="Workspace">
+                    <a href="#recorder">"Recorder"</a>
+                    <a href="#history">"Past meetings"</a>
+                    <a href="#tasks">"Action items"</a>
+                    <a href="#memory">"Conversation memory"</a>
+                    <a href="#alerts">"Presence & alerts"</a>
+                    <Show when=move || studio.meeting.with(Option::is_some)>
+                        <a href="#notes">"Current meeting"</a>
+                    </Show>
+                </nav>
+                <main class="workspace-content" id="main-content">
+                    <h1>{if sample { "Sample meeting" } else { "Meeting dashboard" }}</h1>
+                    <RecorderSection/>
+                    <PresenceControls/>
+                    <Show when=move || studio.meeting.with(Option::is_some)>
+                        <NotesSection meeting=studio.meeting toast=toast read_only=false/>
+                    </Show>
+                    <DashboardContent studio=studio sample=sample/>
+                </main>
+            </div>
+            <Toast message=toast/>
+        </div>
     }
 }
 
@@ -664,7 +700,13 @@ fn Home() -> impl IntoView {
 fn OwnerRoute() -> impl IntoView {
     let params = use_params_map();
     let key = Signal::derive(move || params.with(|params| params.get("id").cloned().unwrap_or_default()));
-    view! { <LoadedNotes key_signal=key read_only=false/> }
+    view! {
+        {move || if key.with(|id| api::is_demo_id(id)) {
+            view! { <LoadedNotes key_signal=key read_only=false/> }.into_view()
+        } else {
+            view! { <RequireAccount><LoadedNotes key_signal=key read_only=false/></RequireAccount> }.into_view()
+        }}
+    }
 }
 
 #[component]
@@ -677,11 +719,6 @@ fn SharedRoute() -> impl IntoView {
 #[component]
 fn LoadedNotes(key_signal: Signal<String>, read_only: bool) -> impl IntoView {
     let toast = create_rw_signal(String::new());
-    let state = create_rw_signal(RecorderState::Ready);
-    let elapsed = create_rw_signal(0);
-    let scrolled = create_rw_signal(0.0);
-    let scroll = window_event_listener(ev::scroll, move |_| scrolled.set(window().scroll_y().unwrap_or_default()));
-    on_cleanup(move || scroll.remove());
     let meeting = create_rw_signal(None);
     let loading = create_rw_signal(true);
     let failure = create_rw_signal(String::new());
@@ -694,7 +731,7 @@ fn LoadedNotes(key_signal: Signal<String>, read_only: bool) -> impl IntoView {
             let result = if read_only { api::shared(&key).await } else { api::meeting(&key).await };
             if key_signal.try_get_untracked().as_ref() != Some(&key) { return; }
             match result {
-                Ok(current) => { elapsed.set(current.duration_ms); meeting.set(Some(current)); }
+                Ok(current) => meeting.set(Some(current)),
                 Err(error) => failure.set(error),
             }
             loading.set(false);
@@ -706,7 +743,7 @@ fn LoadedNotes(key_signal: Signal<String>, read_only: bool) -> impl IntoView {
     view! {
         <RobotCanvas mode=Signal::derive(|| "quote") close_up=true/>
         <div class="guides" aria-hidden="true"><i></i><i></i><i></i></div>
-        <Chrome state=state elapsed=elapsed scroll_top=scrolled home=false read_only=read_only/>
+        <Chrome read_only=read_only/>
         <main class="notes-route" id="main-content">
             <Show when=move || loading.get()>
                 <section class="route-message" aria-live="polite">
