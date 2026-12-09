@@ -36,6 +36,11 @@ pub fn uid() -> String {
     current_user_id()
 }
 
+pub async fn account_label() -> String {
+    if !configured() { return String::new(); }
+    JsFuture::from(current_user_label()).await.ok().and_then(|value| value.as_string()).unwrap_or_default()
+}
+
 pub async fn token(expected: &str) -> Result<Option<String>, String> {
     if !configured() { return Ok(None); }
     JsFuture::from(id_token(expected)).await.ok().and_then(|value| value.as_string()).map(Some)
@@ -73,8 +78,7 @@ pub fn AccountPage() -> impl IntoView {
     let busy = create_rw_signal(false);
     if configured() {
         spawn_local(async move {
-            let label = JsFuture::from(current_user_label()).await.ok().and_then(|value| value.as_string()).unwrap_or_default();
-            let _ = account.try_set(label);
+            let _ = account.try_set(account_label().await);
         });
     }
     let submit = move |mode: &'static str| {

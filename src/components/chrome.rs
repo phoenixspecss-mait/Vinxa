@@ -59,6 +59,12 @@ pub fn Chrome(
     };
     let past = create_rw_signal(Vec::<crate::models::Meeting>::new());
     let past_message = create_rw_signal(String::new());
+    let signed_in = create_rw_signal(false);
+    if !read_only && crate::auth::configured() {
+        spawn_local(async move {
+            let _ = signed_in.try_set(!crate::auth::account_label().await.is_empty());
+        });
+    }
     let open = move |name| {
         if name == "past" {
             if crate::auth::configured() {
@@ -107,6 +113,9 @@ pub fn Chrome(
                         </div>
                         <button type="button" class="past-link" on:click=move |_| open("past")>"Past meetings" <Arrow/></button>
                         <div class="nav-right">
+                            <a class="nav-account" href="/account">
+                                {move || if signed_in.get() { "Account" } else { "Sign in" }}
+                            </a>
                             <span class="status-chip" class:is-live=move || state.get() == RecorderState::Live>
                                 <i></i>{status}
                             </span>
